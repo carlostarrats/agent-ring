@@ -36,19 +36,21 @@ let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
                       locations: [0, 1])!
 ctx.drawLinearGradient(grad, start: CGPoint(x: S / 2, y: tile.maxY), end: CGPoint(x: S / 2, y: tile.minY), options: [])
 
-// Particle ring
+// Particle ring: bold enough to read at Dock and Finder sizes (16-64px), still made of particles.
 let c = CGPoint(x: S / 2, y: S / 2)
-let R: CGFloat = 270
-for _ in 0..<2600 {
+let R: CGFloat = 285
+// a faint solid base so the ring holds its shape when scaled down
+ctx.setStrokeColor(NSColor(calibratedRed: 0.86, green: 0.86, blue: 0.84, alpha: 0.10).cgColor)
+ctx.setLineWidth(44)
+ctx.strokeEllipse(in: CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2))
+for _ in 0..<1700 {
     let a = rnd() * .pi * 2
-    let r = R * (1 + gauss() * 0.075)
-    // soft brighter arc, like the sweep in the app
+    let r = R * (1 + gauss() * 0.085)
     var d = abs(a - 2.3); d = min(d, .pi * 2 - d)
-    let wave = exp(-(d * d) / 0.7) * 0.7
-    let tw = pow(rnd(), 6)
-    let alpha = min(1, (0.16 + tw * 0.7 + wave * rnd()) * (0.4 + rnd() * 0.6))
-    let size: CGFloat = rnd() < 0.12 ? 5.2 : 3.6
-    ctx.setFillColor(NSColor(calibratedRed: 0.80, green: 0.80, blue: 0.78, alpha: alpha).cgColor)
+    let wave = exp(-(d * d) / 0.9) * 0.35          // soft brighter arc, like the sweep in the app
+    let alpha = min(1, 0.22 + pow(rnd(), 1.6) * 0.7 + wave)
+    let size: CGFloat = rnd() < 0.15 ? 9.5 : 6.5
+    ctx.setFillColor(NSColor(calibratedRed: 0.90, green: 0.90, blue: 0.88, alpha: alpha).cgColor)
     ctx.fillEllipse(in: CGRect(x: c.x + cos(a) * r - size / 2, y: c.y + sin(a) * r - size / 2, width: size, height: size))
 }
 ctx.restoreGState()
