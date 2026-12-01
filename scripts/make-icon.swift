@@ -38,17 +38,20 @@ ctx.drawLinearGradient(grad, start: CGPoint(x: S / 2, y: tile.maxY), end: CGPoin
 
 // Particle ring: bold enough to read at Dock and Finder sizes (16-64px), still made of particles.
 let c = CGPoint(x: S / 2, y: S / 2)
-let R: CGFloat = 285
+let env = ProcessInfo.processInfo.environment
+func knob(_ k: String, _ d: CGFloat) -> CGFloat { env[k].flatMap { Double($0) }.map { CGFloat($0) } ?? d }
+let R: CGFloat = knob("RING_RADIUS", 262)
 // a faint solid base so the ring holds its shape when scaled down
 ctx.setStrokeColor(NSColor(calibratedRed: 0.86, green: 0.86, blue: 0.84, alpha: 0.10).cgColor)
-ctx.setLineWidth(44)
+ctx.setLineWidth(knob("RING_BASE_WIDTH", 125))
 ctx.strokeEllipse(in: CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2))
-for _ in 0..<1700 {
-    let a = rnd() * .pi * 2
-    let r = R * (1 + gauss() * 0.085)
-    var d = abs(a - 2.3); d = min(d, .pi * 2 - d)
-    let wave = exp(-(d * d) / 0.9) * 0.35          // soft brighter arc, like the sweep in the app
-    let alpha = min(1, 0.22 + pow(rnd(), 1.6) * 0.7 + wave)
+// Particles are spaced evenly around the ring (one per equal slice, jittered inside it),
+// so the band is the same thickness and brightness all the way round.
+let count = Int(knob("RING_COUNT", 5800))
+for i in 0..<count {
+    let a = (CGFloat(i) + rnd()) / CGFloat(count) * .pi * 2
+    let r = R * (1 + gauss() * knob("RING_SPREAD", 0.22))
+    let alpha = min(1, 0.22 + pow(rnd(), 1.6) * 0.7)
     let size: CGFloat = rnd() < 0.15 ? 9.5 : 6.5
     ctx.setFillColor(NSColor(calibratedRed: 0.90, green: 0.90, blue: 0.88, alpha: alpha).cgColor)
     ctx.fillEllipse(in: CGRect(x: c.x + cos(a) * r - size / 2, y: c.y + sin(a) * r - size / 2, width: size, height: size))

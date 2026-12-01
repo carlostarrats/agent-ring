@@ -183,8 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: icon
 
     func refreshIcon() {
-        let img = ringIcon(size: 18, color: status.state.isAmber && Prefs.enabled ? amberColor : .black, dim: !Prefs.enabled)
-        img.isTemplate = !(status.state.isAmber && Prefs.enabled)
+        let attention = status.state.isAmber && Prefs.enabled
+        let img = ringIcon(size: 18, color: attention ? amberColor : .black, dim: !Prefs.enabled, centerDot: attention)
+        img.isTemplate = !attention
         item.button?.image = img
         item.button?.toolTip = "Agent Ring — \(status.title)"
     }
@@ -294,18 +295,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// The menu-bar glyph: a ring of dots, like the big ring.
-func ringIcon(size: CGFloat, color: NSColor, dim: Bool) -> NSImage {
+/// The menu-bar glyph: 12 even dots in a ring. When something needs you it turns amber
+/// AND gains a center dot, so the change doesn't rely on color alone.
+func ringIcon(size: CGFloat, color: NSColor, dim: Bool, centerDot: Bool) -> NSImage {
     NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
         let c = NSPoint(x: rect.midX, y: rect.midY)
-        let r = size * 0.36
-        let n = 18
-        for i in 0..<n {
-            let a = CGFloat(i) / CGFloat(n) * .pi * 2
-            let alpha: CGFloat = (dim ? 0.35 : 1) * (0.55 + 0.45 * abs(sin(a * 1.5 + 0.6)))
-            color.withAlphaComponent(alpha).setFill()
-            let d: CGFloat = i % 3 == 0 ? 2.2 : 1.7
+        let r = size * 0.355
+        let d = size * 0.11
+        color.withAlphaComponent(dim ? 0.35 : 1).setFill()
+        for i in 0..<12 {
+            let a = CGFloat(i) / 12 * .pi * 2 + .pi / 2
             NSBezierPath(ovalIn: NSRect(x: c.x + cos(a) * r - d / 2, y: c.y + sin(a) * r - d / 2, width: d, height: d)).fill()
+        }
+        if centerDot {
+            let cd = size * 0.16
+            NSBezierPath(ovalIn: NSRect(x: c.x - cd / 2, y: c.y - cd / 2, width: cd, height: cd)).fill()
         }
         return true
     }
