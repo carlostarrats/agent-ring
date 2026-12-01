@@ -8,6 +8,7 @@
   <img src="docs/screenshot-working.png" width="420" alt="Agent Ring showing Step 3 of 7, Running tests">
   <img src="docs/screenshot-attention.png" width="420" alt="Agent Ring in amber showing Needs permission">
 </p>
+<p align="center"><sub>Screenshots are brightened so they read here. On your screen the ring is dimmer on purpose.</sub></p>
 
 ## Why
 
