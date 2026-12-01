@@ -1,0 +1,138 @@
+<p align="center"><img src="docs/icon.png" width="128" alt="Agent Ring icon"></p>
+
+<h1 align="center">Agent Ring</h1>
+
+<p align="center">A quiet, burn-in-safe screen for your Mac that shows what your AI coding agent is doing while you're away.</p>
+
+<p align="center">
+  <img src="docs/screenshot-working.png" width="420" alt="Agent Ring showing Step 3 of 7, Running tests">
+  <img src="docs/screenshot-attention.png" width="420" alt="Agent Ring in amber showing Needs permission">
+</p>
+
+## Why
+
+AI agents like Claude Code, Codex or Copilot can run for a long time. If your Mac sleeps, the work can stop. If it never sleeps, the same window sits on screen for hours.
+
+Agent Ring fills the gap. When you step away, the screen goes black except for a slowly turning ring of particles and a small, dim status pill. From across the room you can tell:
+
+- **Gray:** all good. It's working, on step 3 of 7, compacting, and so on.
+- **Amber:** come look. It needs permission, it has a question, it's done, or it hit an error.
+
+Nothing on screen stays still: the particles orbit and twinkle, the pill pulses, and the whole scene drifts slowly. That protects OLED and other screens from burn-in. While an agent is working, Agent Ring can also keep your Mac from sleeping, so you don't need to leave "never sleep" on all the time.
+
+## Features
+
+- **Menu-bar app.** A small ring of dots sits next to the clock and turns amber when an agent needs you. From there you can turn it on or off, show the ring now, choose the idle delay, and connect your AI tools.
+- **Shows itself when you're idle.** Pick a delay from 1 to 30 minutes, or never. Move the mouse or press a key to dismiss it.
+- **Works with the big AI coding tools:** Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity (and the older Gemini CLI), and Cursor.
+- **Works with anything else too.** `ring run -- <any command>` shows Working while a command runs and Done when it exits. `ring status …` lets any script set the status.
+- **Keeps your Mac awake only while agents work,** and keeps the display on while the ring is showing.
+- **Several sessions at once:** whichever session needs you is shown first.
+- **Private.** Everything stays on your Mac. There's no network access, analytics or account. Status is a few small JSON files in `~/.agent-ring`.
+
+## Install
+
+### Option A: let your AI assistant do it
+
+Open Claude Code, Codex, Copilot, Gemini/Antigravity, Cursor or any assistant that can run commands on your Mac, and paste:
+
+> Install Agent Ring from https://github.com/carlostarrats/agent-ring on this Mac. Follow the instructions in its AGENTS.md, and ask me which AI tools I want it connected to.
+
+[AGENTS.md](AGENTS.md) has step-by-step instructions written for AI assistants.
+
+### Option B: build it yourself (about a minute)
+
+You need macOS 13 or later and Apple's developer tools. If you don't have them, `xcode-select --install` installs them.
+
+```bash
+git clone https://github.com/carlostarrats/agent-ring.git
+cd agent-ring
+./install.sh
+```
+
+The script builds the app, installs it to `/Applications`, adds the `ring` command, and asks which AI tools to connect. A ring of dots then appears in your menu bar.
+
+### Option C: download the app
+
+Download `Agent-Ring-x.y.z.zip` from [Releases](https://github.com/carlostarrats/agent-ring/releases), unzip it, and drag **Agent Ring** to Applications.
+
+The app isn't notarized by Apple, so the first time you open it, macOS will warn you. Try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**. Building it yourself (Option B) avoids this. Then connect your tools from the menu bar under **Connect AI Tools**.
+
+## Use
+
+| Menu item | What it does |
+|---|---|
+| **Agent Ring On** | Master switch. When it's off, nothing shows by itself and nothing keeps your Mac awake. |
+| **Show Ring Now** | Shows the ring immediately. Move the mouse or press any key to dismiss it. |
+| **Show When Idle** | Shows the ring after 1–30 minutes without input, or never. |
+| **Keep Mac Awake While Agents Work** | Stops idle sleep only while an agent is working. |
+| **Connect AI Tools** | A checkmark means connected. Click a tool to connect or disconnect it. |
+| **Install Command Line Tool** | Puts `ring` in `~/.local/bin`. |
+| **Open at Login** | Starts Agent Ring when you log in. |
+
+From the terminal:
+
+```bash
+ring setup                 # connect AI tools (asks for each one it finds)
+ring setup claude codex    # or name them
+ring doctor                # what's connected, what's showing
+ring show                  # show the ring now
+ring uninstall             # disconnect every tool
+```
+
+> **Tip:** the ring can only show itself after the idle delay if your display hasn't already gone to sleep. Set the idle delay shorter than the **Turn display off** time in System Settings → Lock Screen.
+
+## Using another AI tool, or your own scripts
+
+Any tool, script or AI can drive the ring:
+
+```bash
+ring run -- aider                       # Working while it runs, then Done (or error if it fails)
+ring run --name "nightly build" -- make release
+
+ring status working "Deploying" "staging"
+ring status attention "Build broke" "CI"
+ring clear
+```
+
+Or write the JSON file yourself. See [docs/STATUS-FORMAT.md](docs/STATUS-FORMAT.md). For exactly what Agent Ring adds to each AI tool and which events it uses, see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+
+## Uninstall
+
+```bash
+ring uninstall                       # removes Agent Ring's hooks from every tool (your own hooks are kept)
+rm -rf "/Applications/Agent Ring.app" ~/.local/bin/ring ~/.agent-ring
+```
+
+Before Agent Ring changes a config file, it saves a copy in `~/.agent-ring/backups`. Copy anything you want to keep out of that folder before deleting `~/.agent-ring`.
+
+## How it works
+
+```
+AI tool ──hook──▶ ring hook <tool> ──▶ ~/.agent-ring/sessions/<id>.json ──▶ Agent Ring.app ──▶ ring + menu bar
+```
+
+- **`ring`** is a small command-line tool, bundled inside the app. Each AI tool calls it from its own hook system. It turns that tool's events into one of the states and writes one small file per session. It always exits successfully, so it can never block your agent.
+- **Agent Ring.app** reads those files once a second, picks the most important one, and drives the menu-bar icon and the fullscreen ring. The ring is a WebKit page (`Resources/ring.html`). Open that file in a browser to see a demo.
+
+## Build from source
+
+```bash
+swift build                 # debug build of the app and the ring command
+./scripts/build.sh          # dist/Agent Ring.app (+ zip), universal for Apple silicon and Intel
+```
+
+It's plain Swift Package Manager with no dependencies. The code layout:
+
+- `Sources/RingCore`: the status format, adapters for each tool, and hook install/uninstall
+- `Sources/ring`: the command-line tool
+- `Sources/AgentRing`: the menu-bar app
+- `Resources/ring.html`: the animation
+
+## Contributing
+
+Issues and pull requests are welcome, especially adapters for more AI tools. An adapter is one `translate…` function in `Sources/RingCore/Hooks.swift` plus an install entry in `Sources/RingCore/OtherIntegrations.swift`.
+
+## License
+
+[MIT](LICENSE)
