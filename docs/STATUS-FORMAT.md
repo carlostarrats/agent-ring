@@ -54,7 +54,7 @@ Write the file atomically: write to a temporary file in the same folder, then re
 - Any amber session wins over gray ones. Among equals, the most recently updated one wins.
 - `done` and `error` turn gray once the person has seen them: the session's `app` is in front (it finished while they were looking at it, or they switched to it), or they opened the menu or dismissed the ring. The app records this in `~/.agent-ring/seen`. A `done` or `error` updated after that is amber again. Questions and permission requests stay amber until answered.
 - If nothing is working and nothing needs the person, the ring shows no text, just particles, and the display can sleep normally.
-- With more than one live session, the detail ends in "· N sessions".
+- With more than one active session (working or needing the person), the detail ends in "· N active". Open sessions that are idle aren't counted, and if none are active the menu says "No agents working".
 - A busy session (`working`, `step`, `thinking`, `compacting`) that hasn't updated in 30 minutes is treated as crashed and ignored. Any session older than 12 hours is ignored.
 - While any session is busy, Agent Ring can stop the Mac from going to sleep while idle. This is the "Keep Mac Awake While Agents Work" setting.
 

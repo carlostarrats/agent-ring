@@ -88,7 +88,7 @@ public enum RingState: String, CaseIterable {
         case .step: return "Working"
         case .thinking: return "Thinking"
         case .compacting: return "Compacting context"
-        case .idle: return "No active session"
+        case .idle: return "No agents working"
         case .question: return "Needs your input"
         case .permission: return "Needs permission"
         case .done: return "Done"
@@ -218,9 +218,14 @@ public enum Combiner {
         }
         let top = live[0]
         let topAmber = amber(top)
+        // Sessions that are doing something or need you. Open-but-idle chats don't count.
+        let active = live.filter { $0.ringState.isBusy || amber($0) }
+        if active.isEmpty {
+            return CombinedStatus(state: .idle, amber: false, title: RingState.idle.defaultTitle, detail: "",
+                                  sessionCount: live.count, anyBusy: false)
+        }
         var detail = top.detail ?? top.project ?? top.tool ?? ""
-        if top.ringState.isFinished && !topAmber, let r = detail.range(of: "Waiting for you · ") { detail.removeSubrange(r) }
-        if live.count > 1 { detail = [detail, "\(live.count) sessions"].filter { !$0.isEmpty }.joined(separator: " · ") }
+        if active.count > 1 { detail = [detail, "\(active.count) active"].filter { !$0.isEmpty }.joined(separator: " · ") }
         return CombinedStatus(state: top.ringState, amber: topAmber, title: top.title, detail: detail,
                               sessionCount: live.count, anyBusy: live.contains { $0.ringState.isBusy },
                               anyWaiting: live.contains { $0.ringState.isAmber && !$0.ringState.isFinished })
