@@ -25,7 +25,7 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill pulses,
 
 ## Features
 
-- **Menu-bar app.** A small ring of dots sits next to the clock and turns amber when an agent needs you. From there you can turn it on or off, show the ring now, choose the idle delay, and connect your AI tools.
+- **Menu-bar app.** A small ring of dots sits next to the clock and turns amber when an agent needs you. From there you can show the ring now, choose when it shows by itself, and connect your AI tools.
 - **Shows itself when you're idle.** Pick a delay from 1 to 30 minutes, or never. Move the mouse or press a key to dismiss it.
 - **Works with the big AI coding tools:** Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity (and the older Gemini CLI), and Cursor.
 - **Works with anything else too.** `ring run -- <any command>` shows Working while a command runs and Done when it exits. `ring status …` lets any script set the status.
@@ -73,7 +73,7 @@ The top line of the menu says what your agents are doing right now.
 | **AI Tools** | Each tool shows **Connected**, **Not connected** or **Not installed**. Click one to connect or disconnect it. |
 | **Start at Login** | Opens Agent Ring when you log in, so it's always in the menu bar. |
 
-From the terminal:
+From the terminal (Options A and B add the `ring` command for you; if you downloaded the app, run `mkdir -p ~/.local/bin && ln -sf "/Applications/Agent Ring.app/Contents/MacOS/ring" ~/.local/bin/ring` first):
 
 ```bash
 ring setup                 # connect AI tools (asks for each one it finds)
