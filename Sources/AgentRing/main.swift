@@ -9,9 +9,8 @@ import WebKit
 enum Prefs {
     static let d = UserDefaults.standard
     static func register() {
-        d.register(defaults: ["enabled": true, "idleMinutes": 5, "keepAwake": true])
+        d.register(defaults: ["idleMinutes": 5, "keepAwake": true])
     }
-    static var enabled: Bool { get { d.bool(forKey: "enabled") } set { d.set(newValue, forKey: "enabled") } }
     /// 0 = never show automatically
     static var idleMinutes: Int { get { d.integer(forKey: "idleMinutes") } set { d.set(newValue, forKey: "idleMinutes") } }
     static var keepAwake: Bool { get { d.bool(forKey: "keepAwake") } set { d.set(newValue, forKey: "keepAwake") } }
@@ -148,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.onHide = { [weak self] in
             self?.displayAwake.active = false
             self?.waitForActivity = true
+            self?.markSeen()   // you've looked, so a finished session can stop asking
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -165,10 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let s = Combiner.current()
         if s != status { status = s; refreshIcon() }
         overlay.update(s)
-        systemAwake.active = Prefs.enabled && Prefs.keepAwake && s.anyBusy
+        systemAwake.active = Prefs.keepAwake && s.anyBusy
 
         // show automatically after the chosen idle time
-        guard Prefs.enabled, Prefs.idleMinutes > 0, !overlay.isVisible else { return }
+        guard Prefs.idleMinutes > 0, !overlay.isVisible else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let threshold = Double(Prefs.idleMinutes * 60)
         if idle < threshold { waitForActivity = false; return }
@@ -183,8 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: icon
 
     func refreshIcon() {
-        let attention = status.state.isAmber && Prefs.enabled
-        let img = ringIcon(size: 18, color: attention ? amberColor : .black, dim: !Prefs.enabled, centerDot: attention)
+        let attention = status.amber
+        let img = ringIcon(size: 18, color: attention ? amberColor : .black, dim: false, centerDot: attention)
         img.isTemplate = !attention
         item.button?.image = img
         item.button?.toolTip = "Agent Ring — \(status.title)"
@@ -194,47 +194,79 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let line = NSMenuItem(title: "\(status.title)\(status.detail.isEmpty ? "" : " — \(status.detail)")", action: nil, keyEquivalent: "")
-        line.isEnabled = false
-        if status.state.isAmber {
-            line.attributedTitle = NSAttributedString(string: line.title, attributes: [.foregroundColor: amberColor, .font: NSFont.menuFont(ofSize: 0)])
-        }
-        menu.addItem(line)
+
+        // What your agents are doing. Plain text, not clickable.
+        let summary = status.title + (status.detail.isEmpty ? "" : " — \(status.detail)")
+        menu.addItem(label(summary))
         menu.addItem(.separator())
 
-        menu.addItem(toggle("Agent Ring On", Prefs.enabled, #selector(toggleEnabled)))
-        menu.addItem(withTitle: "Show Ring Now", action: #selector(showNow), keyEquivalent: "").target = self
-
-        let idle = NSMenuItem(title: "Show When Idle", action: nil, keyEquivalent: "")
+        // The ring
+        menu.addItem(header("Ring"))
+        let idle = NSMenuItem(title: "Show Ring When Mac Is Idle", action: nil, keyEquivalent: "")
+        idle.toolTip = "When you stop using your Mac for this long, the screen goes black and shows the ring. Move the mouse or press a key to hide it."
         let sub = NSMenu()
         for m in [0, 1, 2, 5, 10, 15, 30] {
-            let i = NSMenuItem(title: m == 0 ? "Never" : "After \(m) minute\(m == 1 ? "" : "s")", action: #selector(setIdle(_:)), keyEquivalent: "")
+            let i = NSMenuItem(title: m == 0 ? "Off" : "After \(m) minute\(m == 1 ? "" : "s")", action: #selector(setIdle(_:)), keyEquivalent: "")
             i.tag = m; i.target = self; i.state = Prefs.idleMinutes == m ? .on : .off
             sub.addItem(i)
         }
         idle.submenu = sub
         menu.addItem(idle)
-        menu.addItem(toggle("Keep Mac Awake While Agents Work", Prefs.keepAwake, #selector(toggleAwake)))
+        let now = menu.addItem(withTitle: "Show Ring Now", action: #selector(showNow), keyEquivalent: "")
+        now.target = self
+        now.toolTip = "Show the ring right away, for example when you walk away. Move the mouse or press a key to hide it."
+        let awake = toggle("Keep Mac Awake While Agents Work", Prefs.keepAwake, #selector(toggleAwake))
+        awake.toolTip = "Stops your Mac from going to sleep while an agent is working, so the work doesn't stop. Normal sleep returns when they finish."
+        menu.addItem(awake)
         menu.addItem(.separator())
 
-        let tools = NSMenuItem(title: "Connect AI Tools", action: nil, keyEquivalent: "")
-        let tsub = NSMenu()
+        // AI tools: say plainly which are connected.
+        menu.addItem(header("AI Tools"))
         for integ in Integrations.all {
             let on = integ.isInstalled()
-            let title = integ.name + (integ.isDetected || on ? "" : "  (not found)")
-            let i = NSMenuItem(title: title, action: #selector(toggleIntegration(_:)), keyEquivalent: "")
+            let found = on || integ.isDetected
+            let state = on ? "Connected" : (found ? "Not connected" : "Not installed")
+            let i = NSMenuItem(title: "\(integ.name): \(state)", action: found ? #selector(toggleIntegration(_:)) : nil, keyEquivalent: "")
             i.representedObject = integ.id; i.target = self; i.state = on ? .on : .off
-            tsub.addItem(i)
+            i.isEnabled = found
+            i.toolTip = on ? "Agent Ring shows what \(integ.name) is doing. Click to disconnect."
+                      : found ? "Click to connect, so Agent Ring shows what \(integ.name) is doing."
+                              : "\(integ.name) isn't installed on this Mac."
+            menu.addItem(i)
         }
-        tsub.addItem(.separator())
-        tsub.addItem(withTitle: "Other Tools: Use the ring Command…", action: #selector(openOtherToolsHelp), keyEquivalent: "").target = self
-        tools.submenu = tsub
-        menu.addItem(tools)
-        menu.addItem(withTitle: "Install Command Line Tool…", action: #selector(installCLI), keyEquivalent: "").target = self
-        menu.addItem(toggle("Open at Login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin)))
+        let other = menu.addItem(withTitle: "Using Another Tool?…", action: #selector(openOtherToolsHelp), keyEquivalent: "")
+        other.target = self
+        other.toolTip = "How to show any other tool or script on the ring."
         menu.addItem(.separator())
+
+        let login = toggle("Start at Login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin))
+        login.toolTip = "Open Agent Ring automatically when you log in, so it's always in the menu bar."
+        menu.addItem(login)
         menu.addItem(withTitle: "About Agent Ring", action: #selector(openRepo), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Agent Ring", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    /// A line of plain text in the menu: normal color, not dimmed, not clickable.
+    func label(_ text: String) -> NSMenuItem {
+        let f = NSTextField(labelWithString: text)
+        f.font = .menuFont(ofSize: 0)
+        f.textColor = .labelColor
+        f.lineBreakMode = .byTruncatingTail
+        f.sizeToFit()
+        let w = min(max(f.frame.width + 28, 240), 420)
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: w, height: 24))
+        f.frame = NSRect(x: 14, y: (24 - f.frame.height) / 2, width: w - 28, height: f.frame.height)
+        v.addSubview(f)
+        let i = NSMenuItem()
+        i.view = v
+        return i
+    }
+
+    func header(_ title: String) -> NSMenuItem {
+        if #available(macOS 14.0, *) { return NSMenuItem.sectionHeader(title: title) }
+        let i = NSMenuItem(title: title.uppercased(), action: nil, keyEquivalent: "")
+        i.isEnabled = false
+        return i
     }
 
     func toggle(_ title: String, _ on: Bool, _ sel: Selector) -> NSMenuItem {
@@ -243,8 +275,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return i
     }
 
-    @objc func toggleEnabled() { Prefs.enabled.toggle(); refreshIcon(); tick() }
     @objc func showNow() { showRing() }
+
+    /// Opening the menu or dismissing the ring counts as seeing it: Done and error turn gray.
+    /// Questions and permission requests stay amber until they're answered.
+    func markSeen() {
+        Seen.mark()
+        tick()
+    }
+
+    func menuDidClose(_ menu: NSMenu) { markSeen() }
     @objc func setIdle(_ s: NSMenuItem) { Prefs.idleMinutes = s.tag }
     @objc func toggleAwake() { Prefs.keepAwake.toggle(); tick() }
     @objc func openRepo() { NSWorkspace.shared.open(repoURL) }
@@ -254,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func toggleIntegration(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let integ = Integrations.find(id) else { return }
+        if integ.isInstalled() && !confirm("Disconnect \(integ.name)?", "Agent Ring will stop showing what \(integ.name) is doing. Your own \(integ.name) settings aren't touched.") { return }
         do {
             let msg = integ.isInstalled() ? try integ.uninstall() : try integ.install(ringCLIPath)
             alert("\(integ.name)", msg + "\n\nRestart any running \(integ.name) sessions so they pick up the change. A backup of the file is in ~/.agent-ring/backups.")
@@ -262,28 +303,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc func installCLI() {
-        let dir = homeDirectory() + "/.local/bin"
-        let link = dir + "/ring"
-        do {
-            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(atPath: link)
-            try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: ringCLIPath)
-            let onPath = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { $0 == dir }
-            alert("Command line tool installed", "`ring` is now at ~/.local/bin/ring." +
-                  (onPath ? "" : "\n\nIf your terminal can't find it, add this line to ~/.zshrc:\nexport PATH=\"$HOME/.local/bin:$PATH\""))
-        } catch {
-            alert("Couldn't install the command line tool", "\(error)")
-        }
-    }
-
     @objc func toggleLogin() {
         do {
             if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
             else { try SMAppService.mainApp.register() }
         } catch {
-            alert("Couldn't change Open at Login", "\(error)\n\nYou can add Agent Ring in System Settings → General → Login Items instead.")
+            alert("Couldn't change Start at Login", "\(error)\n\nYou can add Agent Ring in System Settings → General → Login Items instead.")
         }
+    }
+
+    func confirm(_ title: String, _ text: String) -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.addButton(withTitle: "Disconnect")
+        a.addButton(withTitle: "Cancel")
+        return a.runModal() == .alertFirstButtonReturn
     }
 
     func alert(_ title: String, _ text: String) {

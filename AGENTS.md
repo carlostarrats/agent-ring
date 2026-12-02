@@ -62,8 +62,8 @@ open "/Applications/Agent Ring.app"
 ```
 
 A ring of dots appears in the menu bar near the clock. Suggest that they:
-- click it and pick **Show When Idle** → a delay (5 minutes is the default)
-- turn on **Open at Login**
+- click it and pick **Show Ring When Mac Is Idle** → a delay (5 minutes is the default)
+- turn on **Start at Login**
 - try **Show Ring Now**, then move the mouse to dismiss it
 
 ## 5. Verify

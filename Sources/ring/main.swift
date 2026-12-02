@@ -109,7 +109,7 @@ case "clear":
 
 case "now":
     let c = Combiner.current()
-    out("\(c.state.isAmber ? "●" : "○") \(c.title)\(c.detail.isEmpty ? "" : " — \(c.detail)")  [\(c.state.rawValue), \(c.sessionCount) session(s)]")
+    out("\(c.amber ? "●" : "○") \(c.title)\(c.detail.isEmpty ? "" : " — \(c.detail)")  [\(c.state.rawValue), \(c.sessionCount) session(s)]")
 
 case "show": postToApp("show")
 case "hide": postToApp("hide")

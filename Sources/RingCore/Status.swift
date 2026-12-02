@@ -11,6 +11,21 @@ public enum RingPaths {
     }
     public static var sessions: URL { root.appendingPathComponent("sessions") }
     public static var backups: URL { root.appendingPathComponent("backups") }
+    /// When you last saw the ring or the menu. "Done" and "error" from before then are shown gray.
+    public static var seen: URL { root.appendingPathComponent("seen") }
+}
+
+/// Remembers when you last looked, so a finished session stops asking for attention once you've seen it.
+/// Questions and permission requests stay amber until they're answered.
+public enum Seen {
+    public static func load() -> Double {
+        guard let s = try? String(contentsOf: RingPaths.seen, encoding: .utf8) else { return 0 }
+        return Double(s.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+    public static func mark(_ t: Double = Date().timeIntervalSince1970) {
+        try? FileManager.default.createDirectory(at: RingPaths.root, withIntermediateDirectories: true)
+        try? String(t).write(to: RingPaths.seen, atomically: true, encoding: .utf8)
+    }
 }
 
 /// The states Agent Ring understands. Gray states mean "fine, carry on";
@@ -28,6 +43,8 @@ public enum RingState: String, CaseIterable {
         }
     }
     /// Gray states that mean an agent is actively busy (used for "keep Mac awake").
+    /// Finished states: amber until you've seen them, then gray.
+    public var isFinished: Bool { self == .done || self == .error }
     public var isBusy: Bool { self == .working || self == .step || self == .thinking || self == .compacting }
 
     public var defaultTitle: String {
@@ -113,6 +130,8 @@ public enum SessionStore {
 /// What the ring should show right now, combining every live session.
 public struct CombinedStatus: Equatable {
     public var state: RingState
+    /// Amber = come look. False for a Done or error you've already seen.
+    public var amber: Bool
     public var title: String
     public var detail: String
     public var sessionCount: Int
@@ -120,7 +139,7 @@ public struct CombinedStatus: Equatable {
 
     public var json: String {
         let obj: [String: Any] = ["state": state.rawValue, "main": title, "sub": detail,
-                                  "amber": state.isAmber, "count": sessionCount]
+                                  "amber": amber, "count": sessionCount]
         let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
     }
@@ -132,7 +151,7 @@ public enum Combiner {
     /// Forget anything older than this.
     public static var staleAny: Double = 12 * 60 * 60
 
-    public static func current(now: Double = Date().timeIntervalSince1970) -> CombinedStatus {
+    public static func current(now: Double = Date().timeIntervalSince1970, seen: Double = Seen.load()) -> CombinedStatus {
         var live = SessionStore.all().filter { s in
             let age = now - s.updated
             if age > staleAny { return false }
@@ -140,18 +159,23 @@ public enum Combiner {
             return true
         }
         guard !live.isEmpty else {
-            return CombinedStatus(state: .idle, title: RingState.idle.defaultTitle, detail: "Agent Ring",
+            return CombinedStatus(state: .idle, amber: false, title: RingState.idle.defaultTitle, detail: "Agent Ring",
                                   sessionCount: 0, anyBusy: false)
         }
         // amber (needs you) wins; otherwise the most recently updated session
+        func amber(_ s: SessionStatus) -> Bool {
+            s.ringState.isAmber && !(s.ringState.isFinished && s.updated <= seen)
+        }
         live.sort { a, b in
-            if a.ringState.isAmber != b.ringState.isAmber { return a.ringState.isAmber }
+            if amber(a) != amber(b) { return amber(a) }
             return a.updated > b.updated
         }
         let top = live[0]
+        let topAmber = amber(top)
         var detail = top.detail ?? top.project ?? top.tool ?? ""
+        if top.ringState.isFinished && !topAmber, let r = detail.range(of: "Waiting for you · ") { detail.removeSubrange(r) }
         if live.count > 1 { detail = [detail, "\(live.count) sessions"].filter { !$0.isEmpty }.joined(separator: " · ") }
-        return CombinedStatus(state: top.ringState, title: top.title, detail: detail,
+        return CombinedStatus(state: top.ringState, amber: topAmber, title: top.title, detail: detail,
                               sessionCount: live.count, anyBusy: live.contains { $0.ringState.isBusy })
     }
 }

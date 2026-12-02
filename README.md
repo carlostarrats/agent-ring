@@ -19,6 +19,8 @@ Agent Ring fills the gap. When you step away, the screen goes black except for a
 - **Gray:** all good. It's working, on step 3 of 7, compacting, and so on.
 - **Amber:** come look. It needs permission, it has a question, it's done, or it hit an error.
 
+Once you've seen a Done or an error (you opened the menu or dismissed the ring), it turns gray. Questions and permission requests stay amber until you answer them.
+
 Nothing on screen stays still: the particles orbit and twinkle, the pill pulses, and the whole scene drifts slowly. That protects OLED and other screens from burn-in. While an agent is working, Agent Ring can also keep your Mac from sleeping, so you don't need to leave "never sleep" on all the time.
 
 ## Features
@@ -57,19 +59,19 @@ The script builds the app, installs it to `/Applications`, adds the `ring` comma
 
 Download `Agent-Ring-x.y.z.zip` from [Releases](https://github.com/carlostarrats/agent-ring/releases), unzip it, and drag **Agent Ring** to Applications.
 
-The app isn't notarized by Apple, so the first time you open it, macOS will warn you. Try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**. Building it yourself (Option B) avoids this. Then connect your tools from the menu bar under **Connect AI Tools**.
+The app isn't notarized by Apple, so the first time you open it, macOS will warn you. Try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**. Building it yourself (Option B) avoids this. Then connect your tools from the menu bar, under **AI Tools**.
 
 ## Use
 
+The top line of the menu says what your agents are doing right now.
+
 | Menu item | What it does |
 |---|---|
-| **Agent Ring On** | Master switch. When it's off, nothing shows by itself and nothing keeps your Mac awake. |
-| **Show Ring Now** | Shows the ring immediately. Move the mouse or press any key to dismiss it. |
-| **Show When Idle** | Shows the ring after 1–30 minutes without input, or never. |
-| **Keep Mac Awake While Agents Work** | Stops idle sleep only while an agent is working. |
-| **Connect AI Tools** | A checkmark means connected. Click a tool to connect or disconnect it. |
-| **Install Command Line Tool** | Puts `ring` in `~/.local/bin`. |
-| **Open at Login** | Starts Agent Ring when you log in. |
+| **Show Ring When Mac Is Idle** | When you stop using your Mac for 1–30 minutes, the screen goes black and shows the ring. Move the mouse or press a key to hide it. Choose **Off** to never show it by itself. |
+| **Show Ring Now** | Shows the ring right away, for example when you walk away. |
+| **Keep Mac Awake While Agents Work** | Stops your Mac from sleeping while an agent is working, so the work doesn't stop. Normal sleep returns when they finish. |
+| **AI Tools** | Each tool shows **Connected**, **Not connected** or **Not installed**. Click one to connect or disconnect it. |
+| **Start at Login** | Opens Agent Ring when you log in, so it's always in the menu bar. |
 
 From the terminal:
 
