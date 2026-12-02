@@ -29,7 +29,9 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill pulses,
 - **Shows itself when you're idle.** Pick a delay from 1 to 30 minutes, or never. Move the mouse or press a key to dismiss it.
 - **Works with the big AI coding tools:** Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity (and the older Gemini CLI), and Cursor.
 - **Works with anything else too.** `ring run -- <any command>` shows Working while a command runs and Done when it exits. `ring status …` lets any script set the status.
-- **Keeps your Mac awake only while agents work,** and keeps the display on while the ring is showing.
+- **A plain screensaver when no agent is busy.** With nothing working and nothing waiting on you, the ring shows just the particles, no text, and your display sleeps on its normal schedule.
+- **Still locks your Mac.** If you've been away, dismissing the ring locks the Mac, so nobody can walk up and use it.
+- **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or waiting on you.
 - **Several sessions at once:** whichever session needs you is shown first.
 - **Private.** Everything stays on your Mac. There's no network access, analytics or account. Status is a few small JSON files in `~/.agent-ring`.
 
@@ -70,6 +72,7 @@ The top line of the menu says what your agents are doing right now.
 | **Show Ring When Mac Is Idle** | When you stop using your Mac for 1–30 minutes, the screen goes black and shows the ring. Move the mouse or press a key to hide it. Choose **Off** to never show it by itself. |
 | **Show Ring Now** | Shows the ring right away, for example when you walk away. |
 | **Keep Mac Awake While Agents Work** | Stops your Mac from sleeping while an agent is working, so the work doesn't stop. Normal sleep returns when they finish. |
+| **Lock Mac When Ring Is Dismissed** | If the ring has been showing at least this long (5 minutes by default), moving the mouse locks your Mac, so whoever is there needs your password. While you're away, the ring keeps showing status. Choose **Never** to turn it off. |
 | **AI Tools** | Each tool shows **Connected**, **Not connected** or **Not installed**. Click one to connect or disconnect it. |
 | **Start at Login** | Opens Agent Ring when you log in, so it's always in the menu bar. |
 

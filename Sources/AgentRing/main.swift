@@ -9,11 +9,35 @@ import WebKit
 enum Prefs {
     static let d = UserDefaults.standard
     static func register() {
-        d.register(defaults: ["idleMinutes": 5, "keepAwake": true])
+        d.register(defaults: ["idleMinutes": 5, "keepAwake": true, "lockMinutes": 5])
     }
     /// 0 = never show automatically
     static var idleMinutes: Int { get { d.integer(forKey: "idleMinutes") } set { d.set(newValue, forKey: "idleMinutes") } }
     static var keepAwake: Bool { get { d.bool(forKey: "keepAwake") } set { d.set(newValue, forKey: "keepAwake") } }
+    /// Lock the Mac when the ring is dismissed after showing this long. -1 = never lock.
+    static var lockMinutes: Int { get { d.integer(forKey: "lockMinutes") } set { d.set(newValue, forKey: "lockMinutes") } }
+}
+
+/// Locks the screen, the same as Control-Command-Q. Uses the system's login framework,
+/// loaded at run time; if it's ever missing, puts the display to sleep instead
+/// (which locks too when a password is required after sleep).
+enum ScreenLock {
+    static func lockNow() {
+        typealias Fn = @convention(c) () -> Void
+        if let h = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY),
+           let sym = dlsym(h, "SACLockScreenImmediate") {
+            unsafeBitCast(sym, to: Fn.self)()
+            return
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        p.arguments = ["displaysleepnow"]
+        try? p.run()
+    }
+    static var available: Bool {
+        guard let h = dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY) else { return false }
+        return dlsym(h, "SACLockScreenImmediate") != nil
+    }
 }
 
 let amberColor = NSColor(calibratedRed: 1.0, green: 0.65, blue: 0.24, alpha: 1)
@@ -56,7 +80,8 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
     private var shownAt = Date.distantPast
     private var mouseStart = NSPoint.zero
     private var lastJSON = ""
-    var onHide: (() -> Void)?
+    /// Called with how long the ring was showing.
+    var onHide: ((TimeInterval) -> Void)?
 
     var isVisible: Bool { !windows.isEmpty }
 
@@ -127,7 +152,7 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
         windows.removeAll()
         web = nil
         NSCursor.unhide()
-        onHide?()
+        onHide?(Date().timeIntervalSince(shownAt))
     }
 }
 
@@ -144,7 +169,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Prefs.register()
-        overlay.onHide = { [weak self] in
+        overlay.onHide = { [weak self] shown in
+            // You were away long enough: whoever is at the Mac now has to unlock it.
+            if Prefs.lockMinutes >= 0, shown >= Double(Prefs.lockMinutes * 60) { ScreenLock.lockNow() }
             self?.displayAwake.active = false
             self?.waitForActivity = true
             self?.markSeen()   // you've looked, so a finished session can stop asking
@@ -167,6 +194,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s != status { status = s; refreshIcon() }
         overlay.update(s)
         systemAwake.active = Prefs.keepAwake && s.anyBusy
+        // While the ring shows, keep the display on only if agents are working or waiting on you.
+        // With nothing going on it's a plain screensaver, and the display sleeps on its normal schedule.
+        displayAwake.active = overlay.isVisible && s.agentsActive
 
         // show automatically after the chosen idle time
         guard Prefs.idleMinutes > 0, !overlay.isVisible else { return }
@@ -188,8 +218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func showRing() {
-        displayAwake.active = true
         overlay.show(status: status)
+        displayAwake.active = status.agentsActive
     }
 
     // MARK: icon
@@ -230,6 +260,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let awake = toggle("Keep Mac Awake While Agents Work", Prefs.keepAwake, #selector(toggleAwake))
         awake.toolTip = "Stops your Mac from going to sleep while an agent is working, so the work doesn't stop. Normal sleep returns when they finish."
         menu.addItem(awake)
+        let lock = NSMenuItem(title: "Lock Mac When Ring Is Dismissed", action: nil, keyEquivalent: "")
+        lock.toolTip = "If the ring has been showing this long, moving the mouse locks your Mac, so whoever is there has to enter your password. The ring keeps showing status while you're away."
+        let lsub = NSMenu()
+        for m in [-1, 0, 1, 5, 15, 30] {
+            let t = m < 0 ? "Never" : m == 0 ? "Always" : "If It Showed \(m) Minute\(m == 1 ? "" : "s") or More"
+            let i = NSMenuItem(title: t, action: #selector(setLock(_:)), keyEquivalent: "")
+            i.tag = m; i.target = self; i.state = Prefs.lockMinutes == m ? .on : .off
+            lsub.addItem(i)
+        }
+        lock.submenu = lsub
+        menu.addItem(lock)
         menu.addItem(.separator())
 
         // AI tools: say plainly which are connected.
@@ -298,6 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuDidClose(_ menu: NSMenu) { markSeen() }
     @objc func setIdle(_ s: NSMenuItem) { Prefs.idleMinutes = s.tag }
+    @objc func setLock(_ s: NSMenuItem) { Prefs.lockMinutes = s.tag }
     @objc func toggleAwake() { Prefs.keepAwake.toggle(); tick() }
     @objc func openRepo() { NSWorkspace.shared.open(repoURL) }
     @objc func openOtherToolsHelp() { NSWorkspace.shared.open(repoURL.appendingPathComponent("blob/main/docs/INTEGRATIONS.md")) }

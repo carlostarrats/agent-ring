@@ -174,10 +174,18 @@ public struct CombinedStatus: Equatable {
     public var detail: String
     public var sessionCount: Int
     public var anyBusy: Bool
+    /// An agent is stuck until you answer (question, permission, attention).
+    public var anyWaiting: Bool = false
+
+    /// Something worth putting text on screen for: an agent is working, or something needs you.
+    /// Otherwise the ring is a plain screensaver: just particles, no pill.
+    public var hasNews: Bool { anyBusy || amber }
+    /// Keep the display on: an agent is working or waiting on you. Otherwise let it sleep normally.
+    public var agentsActive: Bool { anyBusy || anyWaiting }
 
     public var json: String {
         let obj: [String: Any] = ["state": state.rawValue, "main": title, "sub": detail,
-                                  "amber": amber, "count": sessionCount]
+                                  "amber": amber, "count": sessionCount, "quiet": !hasNews]
         let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
         return String(decoding: data, as: UTF8.self)
     }
@@ -214,7 +222,8 @@ public enum Combiner {
         if top.ringState.isFinished && !topAmber, let r = detail.range(of: "Waiting for you · ") { detail.removeSubrange(r) }
         if live.count > 1 { detail = [detail, "\(live.count) sessions"].filter { !$0.isEmpty }.joined(separator: " · ") }
         return CombinedStatus(state: top.ringState, amber: topAmber, title: top.title, detail: detail,
-                              sessionCount: live.count, anyBusy: live.contains { $0.ringState.isBusy })
+                              sessionCount: live.count, anyBusy: live.contains { $0.ringState.isBusy },
+                              anyWaiting: live.contains { $0.ringState.isAmber && !$0.ringState.isFinished })
     }
 }
 

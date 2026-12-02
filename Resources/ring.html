@@ -92,10 +92,10 @@
   };
   let now = 0, energy = 0, pulseAt = -1e9;
   let shown = null, swapTimer = null, lastSwap = -1e9, pending = null;
-  function key(s) { return `${s.state}|${s.main}|${s.sub}|${s.amber}`; }
+  function key(s) { return `${s.state}|${s.main}|${s.sub}|${s.amber}|${!!s.quiet}`; }
   function showStatus(s) {
     if (shown && key(s) === key(shown)) return;
-    const stateChanged = !shown || s.state !== shown.state || s.amber !== shown.amber || s.main !== shown.main;
+    const stateChanged = !shown || s.state !== shown.state || s.amber !== shown.amber || s.main !== shown.main || !!s.quiet !== !!shown.quiet;
     // detail-only changes (e.g. which tool is running) update at most every 6s, so it never flickers
     if (!stateChanged && now - lastSwap < 6) { pending = s; return; }
     pending = null; lastSwap = now;
@@ -103,6 +103,8 @@
     clearTimeout(swapTimer);
     const visible = msg.classList.contains('on');
     msg.classList.remove('on');
+    // nothing going on: a plain screensaver, just the particles
+    if (s.quiet) { colTarget = CYAN; return; }
     swapTimer = setTimeout(() => {
       msgMain.textContent = s.main; msgSub.textContent = s.sub || '';
       msg.classList.toggle('amber', !!s.amber);
