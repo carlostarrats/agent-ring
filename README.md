@@ -71,6 +71,8 @@ Agent Ring works alongside your Mac's own screen settings. Open **System Setting
 1. **Start Screen Saver when inactive → Never.** Otherwise Apple's screensaver comes on instead of the ring.
 2. **Turn display off when inactive** (on battery and on power adapter) **is longer than the ring's idle delay**, which is 5 minutes unless you change it. If the screen turns off first, you never see the ring. For example, 10 minutes on battery and 1 hour on power adapter work well.
 
+If either setting would hide the ring, the Agent Ring menu shows a ⚠︎ warning. Click it to open Lock Screen settings.
+
 While an agent is working, Agent Ring keeps the screen on anyway. When nothing is going on, these settings decide when the screen turns off, and **Require password after screen saver begins or display is turned off** still protects your Mac. Agent Ring's own **Lock Mac When Ring Is Dismissed** setting covers the time the ring is showing.
 
 ## Use

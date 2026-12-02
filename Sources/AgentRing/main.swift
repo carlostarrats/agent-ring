@@ -43,6 +43,52 @@ enum ScreenLock {
 let amberColor = NSColor(calibratedRed: 1.0, green: 0.65, blue: 0.24, alpha: 1)
 let repoURL = URL(string: "https://github.com/carlostarrats/agent-ring")!
 
+// MARK: - Mac screen settings
+
+/// Reads the Mac's own screen settings, to warn when they'd hide the ring.
+enum MacScreenSettings {
+    /// Minutes until the display turns off, per power source ("AC Power", "Battery Power"). 0 = never.
+    static func displaySleep() -> [String: Int] {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        p.arguments = ["-g", "custom"]
+        let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return [:] }
+        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        var out: [String: Int] = [:], source = ""
+        for line in text.split(separator: "\n") {
+            if line.hasSuffix(":") && !line.hasPrefix(" ") { source = String(line.dropLast()); continue }
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+            if parts.count >= 2, parts[0] == "displaysleep", let m = Int(parts[1]) { out[source] = m }
+        }
+        return out
+    }
+
+    /// Seconds until Apple's screensaver starts. 0 = never. macOS uses 20 minutes if it was never set.
+    static func screenSaverDelay() -> Int {
+        let v = CFPreferencesCopyValue("idleTime" as CFString, "com.apple.screensaver" as CFString,
+                                       kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
+        return (v as? NSNumber)?.intValue ?? 1200
+    }
+
+    /// Plain-language problems, or none if the ring will show as expected.
+    static func problems(ringMinutes: Int) -> [String] {
+        guard ringMinutes > 0 else { return [] }
+        var out: [String] = []
+        if screenSaverDelay() > 0 { out.append("Apple's screen saver may cover the ring") }
+        let early = displaySleep().filter { $0.value > 0 && $0.value <= ringMinutes }
+        if early["AC Power"] != nil && early["Battery Power"] != nil {
+            out.append("Screen turns off before the ring appears")
+        } else if early["Battery Power"] != nil {
+            out.append("On battery, screen turns off before the ring appears")
+        } else if early["AC Power"] != nil {
+            out.append("When plugged in, screen turns off before the ring appears")
+        }
+        return out
+    }
+}
+
 // MARK: - Power assertions
 
 /// Holds a macOS power assertion while `active` is true.
@@ -242,6 +288,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(label(summary))
         menu.addItem(.separator())
 
+        // Mac settings that would stop the ring from showing. Click to fix them in System Settings.
+        let problems = MacScreenSettings.problems(ringMinutes: Prefs.idleMinutes)
+        for p in problems {
+            let i = NSMenuItem(title: "⚠︎ \(p)…", action: #selector(openLockScreenSettings), keyEquivalent: "")
+            i.target = self
+            i.toolTip = "Opens System Settings → Lock Screen. Set Start Screen Saver to Never, and make Turn display off longer than the ring's idle delay."
+            menu.addItem(i)
+        }
+        if !problems.isEmpty { menu.addItem(.separator()) }
+
         let now = menu.addItem(withTitle: "Show Ring Now", action: #selector(showNow), keyEquivalent: "")
         now.target = self
         now.toolTip = "Show the ring right away, for example when you walk away. Move the mouse or press a key to hide it."
@@ -344,6 +400,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuDidClose(_ menu: NSMenu) { markSeen() }
     @objc func setIdle(_ s: NSMenuItem) { Prefs.idleMinutes = s.tag }
+    @objc func openLockScreenSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension")!)
+    }
     @objc func setLock(_ s: NSMenuItem) { Prefs.lockMinutes = s.tag }
     @objc func toggleAwake() { Prefs.keepAwake.toggle(); tick() }
     @objc func openRepo() { NSWorkspace.shared.open(repoURL) }
