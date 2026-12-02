@@ -26,6 +26,9 @@
     color: rgb(var(--c));
     transition: color 2s ease, border-color 2s ease, background-color 2s ease;
   }
+  /* the pill throbs on its own (a cheap CSS animation), so its pixels are never lit steadily */
+  .pill { animation: throb 4.5s ease-in-out infinite; }
+  @keyframes throb { 0%, 100% { opacity: .25; } 50% { opacity: .70; } }
   .pill .main { font-size: 15px; font-weight: 400; letter-spacing: .01em; }
   .pill .sub  { font-size: 12px; font-weight: 400; opacity: .55; }
   #hint {
@@ -130,9 +133,18 @@
   // Starts at the center and stays within ~1% of the screen, so the ring always looks centered.
   function drift(t) { return [Math.sin(t * 0.013) * W * 0.01, Math.sin(t * 0.017) * H * 0.01]; }
 
-  let last = performance.now();
+  // Light on power: draw at most 24 times a second (the motion is slow, so it looks the same),
+  // and draw particles in a few batches by brightness instead of one call each.
+  const FPS = 24, LEVELS = 16;
+  const bx = Array.from({ length: LEVELS }, () => new Float32Array(N));
+  const by = Array.from({ length: LEVELS }, () => new Float32Array(N));
+  const bs = Array.from({ length: LEVELS }, () => new Float32Array(N));
+  const bn = new Int32Array(LEVELS);
+  let last = performance.now(), lastPos = -1;
   function frame(ms) {
-    const dt = Math.min(0.05, (ms - last) / 1000); last = ms; now += dt;
+    requestAnimationFrame(frame);
+    if (ms - last < 1000 / FPS - 2) return;
+    const dt = Math.min(0.1, (ms - last) / 1000); last = ms; now += dt;
 
     if (auto) {
       autoT += dt;
@@ -150,9 +162,8 @@
 
     const [dx, dy] = drift(now);
     const CX = W / 2 + dx, CY = H / 2 + dy;
-    // pill stays centered and throbs, so its pixels are never lit steadily
-    msg.style.left = CX + 'px'; msg.style.top = CY + 'px';
-    pill.style.opacity = (0.25 + 0.45 * (0.5 + 0.5 * Math.sin(now * 1.4))).toFixed(3);
+    // the pill follows the (tiny) drift; moving it twice a second is plenty
+    if (now - lastPos > 0.5) { lastPos = now; msg.style.left = CX + 'px'; msg.style.top = CY + 'px'; }
     const cr = col[0] | 0, cg = col[1] | 0, cb = col[2] | 0;
 
     for (let i = 0; i < N; i++) {
@@ -162,17 +173,26 @@
       const r = RING * p.r * breathe;
       const x = CX + Math.cos(p.a) * r, y = CY + Math.sin(p.a) * r;
       // each particle twinkles on its own slow cycle; only the brief peaks get bright
-      const tw = Math.pow(0.5 + 0.5 * Math.sin(now * p.tf + p.ph * 5), 12);
+      let tw = 0.5 + 0.5 * Math.sin(now * p.tf + p.ph * 5);
+      tw *= tw; tw = tw * tw * tw; tw *= tw;                     // ^12 without Math.pow
       // soft wave travelling round the ring: no edge, and only some particles catch it,
       // so it reads as scattered particles lighting up rather than a band
       let d = Math.abs(((p.a - now * 0.6) % 6.2832 + 6.2832) % 6.2832 - 3.1416); // 0 = opposite, pi = at wave
       d = 3.1416 - d;
-      const wave = Math.exp(-(d * d) / 0.6) * p.k * 1.3;
+      const wave = d < 2.2 ? Math.exp(-(d * d) / 0.6) * p.k * 1.3 : 0;   // far from the wave: nothing to add
       const alpha = Math.min(1, p.b * (0.2 + tw * 0.8 + wave + energy * 0.3));
-      ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(3)})`;
-      ctx.fillRect(x, y, p.s, p.s);
+      const L = Math.min(LEVELS - 1, (alpha * LEVELS) | 0), j = bn[L]++;
+      bx[L][j] = x; by[L][j] = y; bs[L][j] = p.s;
     }
-    requestAnimationFrame(frame);
+    for (let L = 0; L < LEVELS; L++) {
+      const n = bn[L]; if (!n) continue;
+      ctx.fillStyle = `rgba(${cr},${cg},${cb},${((L + 0.5) / LEVELS).toFixed(3)})`;
+      ctx.beginPath();
+      const X = bx[L], Y = by[L], S = bs[L];
+      for (let j = 0; j < n; j++) ctx.rect(X[j], Y[j], S[j], S[j]);
+      ctx.fill();
+      bn[L] = 0;
+    }
   }
 
   addEventListener('keydown', e => {

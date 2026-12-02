@@ -35,6 +35,7 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill pulses,
 - **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or waiting on you.
 - **Doesn't nag.** If an agent finishes while you're in its app, nothing turns amber. If you're elsewhere it does, and switching back clears it.
 - **Several sessions at once:** whichever session needs you is shown first.
+- **Light on battery.** In the background it uses about a quarter of a percent of one CPU core. While the ring is showing, it draws at 24 frames a second in a few batched draws per frame.
 - **Private.** Everything stays on your Mac. There's no network access, analytics or account. Status is a few small JSON files in `~/.agent-ring`.
 
 ## Install

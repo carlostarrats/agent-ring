@@ -243,7 +243,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         refreshIcon()
 
-        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
+        // A light check every 2 seconds. The tolerance lets macOS batch it with other work, which saves battery.
+        let timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tick() }
+        timer.tolerance = 1
         let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(forName: .init("dev.agentring.show"), object: nil, queue: .main) { [weak self] _ in
             guard let self, self.canShow else { return }
