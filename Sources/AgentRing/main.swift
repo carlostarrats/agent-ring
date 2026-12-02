@@ -242,39 +242,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(label(summary))
         menu.addItem(.separator())
 
-        // The ring
-        menu.addItem(header("Ring"))
-        let idle = NSMenuItem(title: "Show Ring When Mac Is Idle", action: nil, keyEquivalent: "")
-        idle.toolTip = "When you stop using your Mac for this long, the screen goes black and shows the ring. Move the mouse or press a key to hide it."
-        let sub = NSMenu()
-        for m in [0, 1, 2, 5, 10, 15, 30] {
-            let i = NSMenuItem(title: m == 0 ? "Off" : "After \(m) minute\(m == 1 ? "" : "s")", action: #selector(setIdle(_:)), keyEquivalent: "")
-            i.tag = m; i.target = self; i.state = Prefs.idleMinutes == m ? .on : .off
-            sub.addItem(i)
-        }
-        idle.submenu = sub
-        menu.addItem(idle)
         let now = menu.addItem(withTitle: "Show Ring Now", action: #selector(showNow), keyEquivalent: "")
         now.target = self
         now.toolTip = "Show the ring right away, for example when you walk away. Move the mouse or press a key to hide it."
-        let awake = toggle("Keep Mac Awake While Agents Work", Prefs.keepAwake, #selector(toggleAwake))
-        awake.toolTip = "Stops your Mac from going to sleep while an agent is working, so the work doesn't stop. Normal sleep returns when they finish."
-        menu.addItem(awake)
-        let lock = NSMenuItem(title: "Lock Mac When Ring Is Dismissed", action: nil, keyEquivalent: "")
-        lock.toolTip = "If the ring has been showing this long, moving the mouse locks your Mac, so whoever is there has to enter your password. The ring keeps showing status while you're away."
-        let lsub = NSMenu()
+
+        // Settings: everything you set once and forget.
+        let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
+        let ss = NSMenu()
+        ss.addItem(header("Show Ring When Mac Is Idle"))
+        for m in [0, 1, 2, 5, 10, 15, 30] {
+            let i = NSMenuItem(title: m == 0 ? "Off" : "After \(m) Minute\(m == 1 ? "" : "s")", action: #selector(setIdle(_:)), keyEquivalent: "")
+            i.tag = m; i.target = self; i.state = Prefs.idleMinutes == m ? .on : .off
+            i.toolTip = "When you stop using your Mac for this long, the screen goes black and shows the ring."
+            ss.addItem(i)
+        }
+        ss.addItem(.separator())
+        ss.addItem(header("Lock Mac When Ring Is Dismissed"))
         for m in [-1, 0, 1, 5, 15, 30] {
-            let t = m < 0 ? "Never" : m == 0 ? "Always" : "If It Showed \(m) Minute\(m == 1 ? "" : "s") or More"
+            let t = m < 0 ? "Never" : m == 0 ? "Always" : "If Shown \(m)+ Minute\(m == 1 ? "" : "s")"
             let i = NSMenuItem(title: t, action: #selector(setLock(_:)), keyEquivalent: "")
             i.tag = m; i.target = self; i.state = Prefs.lockMinutes == m ? .on : .off
-            lsub.addItem(i)
+            i.toolTip = "If the ring has been showing this long, moving the mouse locks your Mac, so whoever is there needs your password."
+            ss.addItem(i)
         }
-        lock.submenu = lsub
-        menu.addItem(lock)
-        menu.addItem(.separator())
+        ss.addItem(.separator())
+        let awake = toggle("Keep Mac Awake While Agents Work", Prefs.keepAwake, #selector(toggleAwake))
+        awake.toolTip = "Stops your Mac from going to sleep while an agent is working, so the work doesn't stop. Normal sleep returns when they finish."
+        ss.addItem(awake)
+        let login = toggle("Start at Login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin))
+        login.toolTip = "Open Agent Ring automatically when you log in, so it's always in the menu bar."
+        ss.addItem(login)
+        settings.submenu = ss
+        menu.addItem(settings)
 
         // AI tools: say plainly which are connected.
-        menu.addItem(header("AI Tools"))
+        let connected = Integrations.all.filter { $0.isInstalled() }.count
+        let tools = NSMenuItem(title: "AI Tools", action: nil, keyEquivalent: "")
+        let ts = NSMenu()
+        ts.addItem(header(connected == 0 ? "None connected" : "\(connected) connected"))
         for integ in Integrations.all {
             let on = integ.isInstalled()
             let found = on || integ.isDetected
@@ -285,16 +290,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.toolTip = on ? "Agent Ring shows what \(integ.name) is doing. Click to disconnect."
                       : found ? "Click to connect, so Agent Ring shows what \(integ.name) is doing."
                               : "\(integ.name) isn't installed on this Mac."
-            menu.addItem(i)
+            ts.addItem(i)
         }
-        let other = menu.addItem(withTitle: "Using Another Tool?…", action: #selector(openOtherToolsHelp), keyEquivalent: "")
+        ts.addItem(.separator())
+        let other = ts.addItem(withTitle: "Using Another Tool?…", action: #selector(openOtherToolsHelp), keyEquivalent: "")
         other.target = self
         other.toolTip = "How to show any other tool or script on the ring."
+        tools.submenu = ts
+        menu.addItem(tools)
         menu.addItem(.separator())
 
-        let login = toggle("Start at Login", SMAppService.mainApp.status == .enabled, #selector(toggleLogin))
-        login.toolTip = "Open Agent Ring automatically when you log in, so it's always in the menu bar."
-        menu.addItem(login)
         menu.addItem(withTitle: "About Agent Ring", action: #selector(openRepo), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quit Agent Ring", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }

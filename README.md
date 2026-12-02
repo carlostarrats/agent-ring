@@ -32,6 +32,7 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill pulses,
 - **A plain screensaver when no agent is busy.** With nothing working and nothing waiting on you, the ring shows just the particles, no text, and your display sleeps on its normal schedule.
 - **Still locks your Mac.** If you've been away, dismissing the ring locks the Mac, so nobody can walk up and use it.
 - **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or waiting on you.
+- **Doesn't nag.** If an agent finishes while you're in its app, nothing turns amber. If you're elsewhere it does, and switching back clears it.
 - **Several sessions at once:** whichever session needs you is shown first.
 - **Private.** Everything stays on your Mac. There's no network access, analytics or account. Status is a few small JSON files in `~/.agent-ring`.
 
@@ -65,16 +66,16 @@ The app isn't notarized by Apple, so the first time you open it, macOS will warn
 
 ## Use
 
-The top line of the menu says what your agents are doing right now.
+The menu is short: what your agents are doing right now, **Show Ring Now**, then two submenus.
 
-| Menu item | What it does |
+| Menu | What's in it |
 |---|---|
-| **Show Ring When Mac Is Idle** | When you stop using your Mac for 1–30 minutes, the screen goes black and shows the ring. Move the mouse or press a key to hide it. Choose **Off** to never show it by itself. |
-| **Show Ring Now** | Shows the ring right away, for example when you walk away. |
-| **Keep Mac Awake While Agents Work** | Stops your Mac from sleeping while an agent is working, so the work doesn't stop. Normal sleep returns when they finish. |
-| **Lock Mac When Ring Is Dismissed** | If the ring has been showing at least this long (5 minutes by default), moving the mouse locks your Mac, so whoever is there needs your password. While you're away, the ring keeps showing status. Choose **Never** to turn it off. |
+| **Show Ring Now** | Shows the ring right away, for example when you walk away. Move the mouse or press a key to hide it. |
+| **Settings → Show Ring When Mac Is Idle** | When you stop using your Mac for 1–30 minutes, the screen goes black and shows the ring. **Off** never shows it by itself. |
+| **Settings → Lock Mac When Ring Is Dismissed** | If the ring has been showing at least this long (5 minutes by default), moving the mouse locks your Mac, so whoever is there needs your password. The ring keeps showing status while you're away. **Never** turns this off. |
+| **Settings → Keep Mac Awake While Agents Work** | Stops your Mac from sleeping while an agent is working, so the work doesn't stop. Normal sleep returns when they finish. |
+| **Settings → Start at Login** | Opens Agent Ring when you log in, so it's always in the menu bar. |
 | **AI Tools** | Each tool shows **Connected**, **Not connected** or **Not installed**. Click one to connect or disconnect it. |
-| **Start at Login** | Opens Agent Ring when you log in, so it's always in the menu bar. |
 
 From the terminal (Options A and B add the `ring` command for you; if you downloaded the app, run `mkdir -p ~/.local/bin && ln -sf "/Applications/Agent Ring.app/Contents/MacOS/ring" ~/.local/bin/ring` first):
 
@@ -86,7 +87,7 @@ ring show                  # show the ring now
 ring uninstall             # disconnect every tool
 ```
 
-> **Tip:** the ring can only show itself after the idle delay if your display hasn't already gone to sleep. Set the idle delay shorter than the **Turn display off** time in System Settings → Lock Screen.
+> **Tip:** the ring can only show itself after the idle delay if your display hasn't already gone to sleep. Set the idle delay shorter than the **Turn display off** time in System Settings → Lock Screen. Setting **Start Screen Saver when inactive** to **Never** there stops Apple's screensaver from covering the ring.
 
 ## Using another AI tool, or your own scripts
 
