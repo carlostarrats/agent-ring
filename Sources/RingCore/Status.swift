@@ -18,15 +18,49 @@ public enum RingPaths {
 /// Remembers when you last looked, so a finished session stops asking for attention once you've seen it.
 /// Questions and permission requests stay amber until they're answered.
 public enum Seen {
-    public static func load() -> Double {
-        guard let s = try? String(contentsOf: RingPaths.seen, encoding: .utf8) else { return 0 }
-        return Double(s.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    public struct Marks: Codable, Equatable {
+        public var all: Double = 0
+        public var apps: [String: Double] = [:]
+        public init() {}
+        /// When the person last saw a session that runs in `app`.
+        public func at(_ app: String?) -> Double { max(all, app.flatMap { apps[$0] } ?? 0) }
     }
-    public static func mark(_ t: Double = Date().timeIntervalSince1970) {
+    public static func load() -> Marks {
+        guard let d = try? Data(contentsOf: RingPaths.seen) else { return Marks() }
+        if let m = try? JSONDecoder().decode(Marks.self, from: d) { return m }
+        var m = Marks()   // older versions stored a bare timestamp
+        m.all = Double(String(decoding: d, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        return m
+    }
+    static func save(_ m: Marks) {
         try? FileManager.default.createDirectory(at: RingPaths.root, withIntermediateDirectories: true)
-        try? String(t).write(to: RingPaths.seen, atomically: true, encoding: .utf8)
+        try? JSONEncoder().encode(m).write(to: RingPaths.seen, options: .atomic)
+    }
+    /// You looked at everything (opened the menu, dismissed the ring).
+    public static func mark(_ t: Double = Date().timeIntervalSince1970) {
+        var m = load(); m.all = t; save(m)
+    }
+    /// You switched to this app, so you've seen what finished in it.
+    public static func mark(app: String, _ t: Double = Date().timeIntervalSince1970) {
+        var m = load(); m.apps[app] = t; save(m)
     }
 }
+
+/// Works out which app an agent is running in, from the environment the hook inherits.
+public enum HostApp {
+    public static func current(_ env: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        if let id = env["__CFBundleIdentifier"], !id.isEmpty { return id }
+        switch env["TERM_PROGRAM"] ?? "" {
+        case "Apple_Terminal": return "com.apple.Terminal"
+        case "iTerm.app": return "com.googlecode.iterm2"
+        case "vscode": return "com.microsoft.VSCode"
+        case "WarpTerminal": return "dev.warp.Warp-Stable"
+        case "ghostty": return "com.mitchellh.ghostty"
+        default: return nil
+        }
+    }
+}
+
 
 /// The states Agent Ring understands. Gray states mean "fine, carry on";
 /// amber states mean "come look".
@@ -80,11 +114,15 @@ public struct SessionStatus: Codable, Equatable {
     public var project: String?
     public var updated: Double
     public var step: StepInfo?
+    /// Bundle id of the app the agent runs in (Terminal, the Claude app, VS Code…). When that app
+    /// is in front, a finished session doesn't ask for attention: you're already looking at it.
+    public var app: String?
 
     public init(state: String, title: String, detail: String? = nil, tool: String? = nil,
-                project: String? = nil, updated: Double = Date().timeIntervalSince1970, step: StepInfo? = nil) {
+                project: String? = nil, updated: Double = Date().timeIntervalSince1970, step: StepInfo? = nil,
+                app: String? = HostApp.current()) {
         self.state = state; self.title = title; self.detail = detail; self.tool = tool
-        self.project = project; self.updated = updated; self.step = step
+        self.project = project; self.updated = updated; self.step = step; self.app = app
     }
 
     public var ringState: RingState { RingState(rawValue: state) ?? .working }
@@ -151,7 +189,7 @@ public enum Combiner {
     /// Forget anything older than this.
     public static var staleAny: Double = 12 * 60 * 60
 
-    public static func current(now: Double = Date().timeIntervalSince1970, seen: Double = Seen.load()) -> CombinedStatus {
+    public static func current(now: Double = Date().timeIntervalSince1970, seen: Seen.Marks = Seen.load()) -> CombinedStatus {
         var live = SessionStore.all().filter { s in
             let age = now - s.updated
             if age > staleAny { return false }
@@ -164,7 +202,7 @@ public enum Combiner {
         }
         // amber (needs you) wins; otherwise the most recently updated session
         func amber(_ s: SessionStatus) -> Bool {
-            s.ringState.isAmber && !(s.ringState.isFinished && s.updated <= seen)
+            s.ringState.isAmber && !(s.ringState.isFinished && s.updated <= seen.at(s.app))
         }
         live.sort { a, b in
             if amber(a) != amber(b) { return amber(a) }

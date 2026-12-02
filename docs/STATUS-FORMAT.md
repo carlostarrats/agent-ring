@@ -29,6 +29,7 @@ To write the file yourself, use `~/.agent-ring/sessions/<session-id>.json`:
 | `detail` | no | The smaller text after it |
 | `tool`, `project` | no | Labels, used as a fallback detail |
 | `updated` | yes | Unix time in seconds. Old files are ignored (see below). |
+| `app` | no | Bundle id of the app the agent runs in, e.g. `com.apple.Terminal`. `ring` fills it in from the environment. |
 
 Write the file atomically: write to a temporary file in the same folder, then rename it over the real one. That way the app never reads half a file. Delete the file when the session ends.
 
@@ -51,7 +52,7 @@ Write the file atomically: write to a temporary file in the same folder, then re
 ## Which status is shown
 
 - Any amber session wins over gray ones. Among equals, the most recently updated one wins.
-- `done` and `error` turn gray once the person has seen them (opened the menu or dismissed the ring). The app records that moment in `~/.agent-ring/seen` as a Unix timestamp. A `done` or `error` updated after it is amber again.
+- `done` and `error` turn gray once the person has seen them: the session's `app` is in front (it finished while they were looking at it, or they switched to it), or they opened the menu or dismissed the ring. The app records this in `~/.agent-ring/seen`. A `done` or `error` updated after that is amber again. Questions and permission requests stay amber until answered.
 - With more than one live session, the detail ends in "· N sessions".
 - A busy session (`working`, `step`, `thinking`, `compacting`) that hasn't updated in 30 minutes is treated as crashed and ignored. Any session older than 12 hours is ignored.
 - While any session is busy, Agent Ring can stop the Mac from going to sleep while idle. This is the "Keep Mac Awake While Agents Work" setting.

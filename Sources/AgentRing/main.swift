@@ -162,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func tick() {
+        clearFinishedInFrontApp()
         let s = Combiner.current()
         if s != status { status = s; refreshIcon() }
         overlay.update(s)
@@ -173,6 +174,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let threshold = Double(Prefs.idleMinutes * 60)
         if idle < threshold { waitForActivity = false; return }
         if !waitForActivity { showRing() }
+    }
+
+    /// If an agent finished in the app you're using right now, you've already seen it: don't ask
+    /// for attention. Switching to that app later clears it too. Questions stay amber until answered.
+    func clearFinishedInFrontApp() {
+        guard let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, !overlay.isVisible else { return }
+        let seen = Seen.load()
+        let unseen = SessionStore.all().contains {
+            $0.app == front && $0.ringState.isFinished && $0.updated > seen.at(front)
+        }
+        if unseen { Seen.mark(app: front) }
     }
 
     func showRing() {

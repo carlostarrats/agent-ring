@@ -305,6 +305,7 @@ struct SessionUpdate {
         status = previous ?? SessionStatus(state: RingState.working.rawValue, title: RingState.working.defaultTitle, detail: self.project)
         status.tool = tool
         status.project = self.project
+        if let app = HostApp.current() { status.app = app }
     }
 
     mutating func set(_ s: RingState, _ title: String? = nil, detail: String? = nil, clearStep: Bool = false) {
