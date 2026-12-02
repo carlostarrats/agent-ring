@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 APP="dist/Agent Ring.app"
 
 echo "→ Building (release)…"
@@ -32,7 +32,6 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/AgentRing" "$APP/Contents/MacOS/AgentRing"
 cp "$BIN/ring" "$APP/Contents/MacOS/ring"
-cp Resources/ring.html "$APP/Contents/Resources/ring.html"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

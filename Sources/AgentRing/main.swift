@@ -2,7 +2,6 @@ import AppKit
 import IOKit.pwr_mgt
 import RingCore
 import ServiceManagement
-import WebKit
 
 // MARK: - Settings
 
@@ -128,10 +127,9 @@ final class OverlayWindow: NSWindow {
 }
 
 /// The fullscreen ring: the page on the main display, plain black on the others.
-final class RingOverlay: NSObject, WKNavigationDelegate {
+final class RingOverlay: NSObject {
     private var windows: [NSWindow] = []
-    private var web: WKWebView?
-    private var loaded = false
+    private var ring: RingView?
     private var monitor: Any?
     private var shownAt = Date.distantPast
     private var mouseStart = NSPoint.zero
@@ -144,7 +142,6 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
 
     func show(status: CombinedStatus) {
         guard windows.isEmpty else { return }
-        loaded = false
         for screen in NSScreen.screens {
             let w = OverlayWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
             w.level = .screenSaver
@@ -154,23 +151,17 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
             w.acceptsMouseMovedEvents = true
             w.setFrame(screen.frame, display: false)
             if screen == NSScreen.main || (NSScreen.main == nil && windows.isEmpty) {
-                let cfg = WKWebViewConfiguration()
-                let v = WKWebView(frame: NSRect(origin: .zero, size: screen.frame.size), configuration: cfg)
-                v.setValue(false, forKey: "drawsBackground")
-                v.navigationDelegate = self
+                let v = RingView(frame: NSRect(origin: .zero, size: screen.frame.size))
                 v.autoresizingMask = [.width, .height]
-                if let url = Bundle.main.url(forResource: "ring", withExtension: "html") {
-                    var comps = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-                    comps.queryItems = [URLQueryItem(name: "app", value: "1")]
-                    v.loadFileURL(comps.url!, allowingReadAccessTo: url.deletingLastPathComponent())
-                }
                 w.contentView = v
-                web = v
+                ring = v
             }
             w.orderFrontRegardless()
             windows.append(w)
         }
-        windows.first { $0.contentView is WKWebView }?.makeKeyAndOrderFront(nil)
+        windows.first { $0.contentView is RingView }?.makeKeyAndOrderFront(nil)
+        // Let other tools know the ring is up (and below, that it closed).
+        DistributedNotificationCenter.default().postNotificationName(.init("dev.agentring.didShow"), object: nil, userInfo: nil, deliverImmediately: true)
         NSApp.activate(ignoringOtherApps: true)
         NSCursor.hide()
         shownAt = Date()
@@ -193,12 +184,7 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
         let json = status.json
         guard json != lastJSON else { return }
         lastJSON = json
-        if loaded { web?.evaluateJavaScript("window.ringStatus && window.ringStatus(\(json))") }
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        loaded = true
-        if !lastJSON.isEmpty { webView.evaluateJavaScript("window.ringStatus && window.ringStatus(\(lastJSON))") }
+        ring?.apply(status)
     }
 
     func hide(byPerson: Bool = false) {
@@ -207,8 +193,9 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
         monitor = nil
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
-        web = nil
+        ring = nil
         NSCursor.unhide()
+        DistributedNotificationCenter.default().postNotificationName(.init("dev.agentring.didHide"), object: nil, userInfo: nil, deliverImmediately: true)
         onHide?(Date().timeIntervalSince(shownAt), byPerson)
     }
 }

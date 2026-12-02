@@ -1,6 +1,6 @@
 # Status format
 
-Agent Ring reads every `*.json` file in `~/.agent-ring/sessions/`, about once a second. Each file is one session: one agent, script or job. Anything that can write a file can drive the ring.
+Agent Ring reads every `*.json` file in `~/.agent-ring/sessions/`, about every 2 seconds. Each file is one session: one agent, script or job. Anything that can write a file can drive the ring.
 
 The easy way to write one is the `ring` command:
 
@@ -59,3 +59,8 @@ Write the file atomically: write to a temporary file in the same folder, then re
 - While any session is busy, Agent Ring can stop the Mac from going to sleep while idle. This is the "Keep Mac Awake While Agents Work" setting.
 
 Set the `AGENT_RING_HOME` environment variable to use a folder other than `~/.agent-ring`.
+
+## Knowing when the ring is on screen
+
+When the ring appears or closes, Agent Ring posts a macOS distributed notification: `dev.agentring.didShow` or `dev.agentring.didHide`. Another app or script can listen for them, for example to pause something while you're away. To show or hide the ring yourself, use `ring show` and `ring hide`.
+

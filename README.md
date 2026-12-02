@@ -35,7 +35,7 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill pulses,
 - **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or waiting on you.
 - **Doesn't nag.** If an agent finishes while you're in its app, nothing turns amber. If you're elsewhere it does, and switching back clears it.
 - **Several sessions at once:** whichever session needs you is shown first.
-- **Light on battery.** In the background it uses about a quarter of a percent of one CPU core. While the ring is showing, it draws at 24 frames a second in a few batched draws per frame.
+- **Light on battery.** In the background it uses about a quarter of a percent of one CPU core. The ring is drawn with Metal: all 5,000 particles in one draw call on the graphics chip, 24 times a second. While it shows, the app uses about 2–3% of one core, and because it covers your desktop, your Mac as a whole does less work than usual.
 - **Private.** Everything stays on your Mac. There's no network access, analytics or account. Status is a few small JSON files in `~/.agent-ring`.
 
 ## Install
@@ -131,7 +131,7 @@ AI tool ──hook──▶ ring hook <tool> ──▶ ~/.agent-ring/sessions/<i
 ```
 
 - **`ring`** is a small command-line tool, bundled inside the app. Each AI tool calls it from its own hook system. It turns that tool's events into one of the states and writes one small file per session. It always exits successfully, so it can never block your agent.
-- **Agent Ring.app** reads those files once a second, picks the most important one, and drives the menu-bar icon and the fullscreen ring. The ring is a WebKit page (`Resources/ring.html`). Open that file in a browser to see a demo.
+- **Agent Ring.app** reads those files every 2 seconds, picks the most important one, and drives the menu-bar icon and the fullscreen ring. The ring is drawn with Metal (`Sources/AgentRing/RingView.swift`). `Resources/ring.html` is the same animation as a web page: open it in a browser to see a demo.
 
 ## Build from source
 
@@ -145,7 +145,8 @@ It's plain Swift Package Manager with no dependencies. The code layout:
 - `Sources/RingCore`: the status format, adapters for each tool, and hook install/uninstall
 - `Sources/ring`: the command-line tool
 - `Sources/AgentRing`: the menu-bar app
-- `Resources/ring.html`: the animation
+- `Sources/AgentRing/RingView.swift`: the ring, drawn with Metal
+- `Resources/ring.html`: a browser demo of the same animation
 
 ## Contributing
 
