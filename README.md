@@ -64,6 +64,15 @@ Download `Agent-Ring-x.y.z.zip` from [Releases](https://github.com/carlostarrats
 
 The app isn't notarized by Apple, so the first time you open it, macOS will warn you. Try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**. Building it yourself (Option B) avoids this. Then connect your tools from the menu bar, under **AI Tools**.
 
+### After installing: check two Mac settings
+
+Agent Ring works alongside your Mac's own screen settings. Open **System Settings → Lock Screen** and check:
+
+1. **Start Screen Saver when inactive → Never.** Otherwise Apple's screensaver comes on instead of the ring.
+2. **Turn display off when inactive** (on battery and on power adapter) **is longer than the ring's idle delay**, which is 5 minutes unless you change it. If the screen turns off first, you never see the ring. For example, 10 minutes on battery and 1 hour on power adapter work well.
+
+While an agent is working, Agent Ring keeps the screen on anyway. When nothing is going on, these settings decide when the screen turns off, and **Require password after screen saver begins or display is turned off** still protects your Mac. Agent Ring's own **Lock Mac When Ring Is Dismissed** setting covers the time the ring is showing.
+
 ## Use
 
 The menu is short: what your agents are doing right now, **Show Ring Now**, then two submenus.
@@ -86,8 +95,6 @@ ring doctor                # what's connected, what's showing
 ring show                  # show the ring now
 ring uninstall             # disconnect every tool
 ```
-
-> **Tip:** the ring can only show itself after the idle delay if your display hasn't already gone to sleep. Set the idle delay shorter than the **Turn display off** time in System Settings → Lock Screen. Setting **Start Screen Saver when inactive** to **Never** there stops Apple's screensaver from covering the ring.
 
 ## Using another AI tool, or your own scripts
 

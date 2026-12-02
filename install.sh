@@ -38,3 +38,7 @@ fi
 open "$DEST/Agent Ring.app"
 echo
 echo "Agent Ring is running — look for the ring of dots in your menu bar."
+echo
+echo "One more thing: open System Settings → Lock Screen and"
+echo "  • set 'Start Screen Saver when inactive' to Never, so Apple's screensaver doesn't cover the ring"
+echo "  • make 'Turn display off' longer than the ring's idle delay (5 minutes), or the screen turns off before the ring appears"

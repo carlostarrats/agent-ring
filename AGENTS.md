@@ -67,7 +67,7 @@ A ring of dots appears in the menu bar near the clock. Suggest that they:
 - in **Settings**, check **Lock Mac When Ring Is Dismissed** (by default the Mac locks if the ring showed 5+ minutes; **Never** turns it off)
 - try **Show Ring Now**, then move the mouse to dismiss it
 
-Also tell them: keep the ring delay shorter than macOS's **Turn display off** time (System Settings → Lock Screen), or the screen turns off before the ring appears. Setting **Start Screen Saver when inactive** to **Never** stops Apple's screensaver from covering the ring. Don't change these settings yourself unless they ask.
+**Then tell them to check two Mac settings** (they are easy to miss): keep the ring delay shorter than macOS's **Turn display off** time (System Settings → Lock Screen), or the screen turns off before the ring appears. Setting **Start Screen Saver when inactive** to **Never** stops Apple's screensaver from covering the ring. Don't change these settings yourself unless they ask.
 
 ## 5. Verify
 
