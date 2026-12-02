@@ -19,9 +19,11 @@ Agent Ring fills the gap. When you step away, the screen goes black except for a
 - **Gray:** all good. It's working, on step 3 of 7, compacting, and so on.
 - **Amber:** come look. It needs permission, it has a question, it's done, or it hit an error.
 
+When an agent finishes, "Done" shows for a few seconds, then a smaller inner ring fades in at the center and stays, like the dot in the menu-bar icon, so you can tell it's done from across the room even where the color is hard to make out.
+
 A Done or an error only turns amber if you're not already looking at it. If the agent finishes while its app is in front, nothing changes. If you're in another app, it turns amber, and switching back to the agent's app clears it. Questions and permission requests stay amber until you answer them.
 
-Nothing on screen stays still: the particles orbit and twinkle, the pill pulses, and the whole scene drifts slowly. That protects OLED and other screens from burn-in. While an agent is working, Agent Ring can also keep your Mac from sleeping, so you don't need to leave "never sleep" on all the time.
+Nothing on screen stays still: the particles orbit and twinkle, the pill and the inner ring breathe, and the whole scene drifts slowly. That protects OLED and other screens from burn-in. While an agent is working, Agent Ring can also keep your Mac from sleeping, so you don't need to leave "never sleep" on all the time.
 
 ## Features
 

@@ -45,7 +45,7 @@ Write the file atomically: write to a temporary file in the same folder, then re
 | `idle` | gray | Nothing to report |
 | `question` | **amber** | The agent asked something |
 | `permission` | **amber** | The agent wants approval to do something |
-| `done` | **amber** | Finished, waiting for the person |
+| `done` | **amber** | Finished, waiting for the person. The ring shows "Done" for a few seconds, then an inner ring at the center instead |
 | `error` | **amber** | Stopped because something went wrong |
 | `attention` | **amber** | Anything else that needs a look |
 
