@@ -89,6 +89,16 @@ enum MacScreenSettings {
     }
 }
 
+/// True when another app has asked macOS to keep the display on: a video playing, a video call,
+/// a presentation. Apple's screensaver stays away then, and so does the ring. (Agent Ring's own
+/// request is only active while the ring is showing, so it never counts here.)
+func somethingWantsTheScreen() -> Bool {
+    var status: Unmanaged<CFDictionary>?
+    guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess,
+          let dict = status?.takeRetainedValue() as? [String: Int] else { return false }
+    return (dict["PreventUserIdleDisplaySleep"] ?? 0) > 0 || (dict["NoDisplaySleepAssertion"] ?? 0) > 0
+}
+
 // MARK: - Power assertions
 
 /// Holds a macOS power assertion while `active` is true.
@@ -126,8 +136,9 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
     private var shownAt = Date.distantPast
     private var mouseStart = NSPoint.zero
     private var lastJSON = ""
-    /// Called with how long the ring was showing.
-    var onHide: ((TimeInterval) -> Void)?
+    /// Called with how long the ring was showing, and whether a person dismissed it
+    /// (as opposed to the Mac sleeping, locking or turning the screen off).
+    var onHide: ((TimeInterval, Bool) -> Void)?
 
     var isVisible: Bool { !windows.isEmpty }
 
@@ -173,7 +184,7 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
                 let p = NSEvent.mouseLocation
                 if hypot(p.x - self.mouseStart.x, p.y - self.mouseStart.y) < 6 { return nil }
             }
-            self.hide()
+            self.hide(byPerson: true)
             return nil
         }
     }
@@ -190,7 +201,7 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
         if !lastJSON.isEmpty { webView.evaluateJavaScript("window.ringStatus && window.ringStatus(\(lastJSON))") }
     }
 
-    func hide() {
+    func hide(byPerson: Bool = false) {
         guard !windows.isEmpty else { return }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
@@ -198,7 +209,7 @@ final class RingOverlay: NSObject, WKNavigationDelegate {
         windows.removeAll()
         web = nil
         NSCursor.unhide()
-        onHide?(Date().timeIntervalSince(shownAt))
+        onHide?(Date().timeIntervalSince(shownAt), byPerson)
     }
 }
 
@@ -210,18 +221,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let systemAwake = PowerAssertion(kIOPMAssertionTypePreventUserIdleSystemSleep, reason: "Agent Ring: an AI agent is working")
     let displayAwake = PowerAssertion(kIOPMAssertionTypePreventUserIdleDisplaySleep, reason: "Agent Ring: ring is showing")
     var status = Combiner.current()
-    /// After the ring is dismissed, don't auto-show again until the person has actually been active.
+    /// After the ring is dismissed, or the Mac wakes or unlocks, don't auto-show again until
+    /// the person has actually used the Mac. (Time asleep isn't time away at the desk.)
     var waitForActivity = false
+    /// Asleep, screen off, locked, or another user is logged in: never show the ring then.
+    var sleeping = false, locked = false, sessionInactive = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Prefs.register()
-        overlay.onHide = { [weak self] shown in
-            // You were away long enough: whoever is at the Mac now has to unlock it.
-            if Prefs.lockMinutes >= 0, shown >= Double(Prefs.lockMinutes * 60) { ScreenLock.lockNow() }
+        overlay.onHide = { [weak self] shown, byPerson in
             self?.displayAwake.active = false
             self?.waitForActivity = true
+            guard byPerson else { return }   // the Mac slept or locked: macOS handles the rest
+            // You were away long enough: whoever is at the Mac now has to unlock it.
+            if Prefs.lockMinutes >= 0, shown >= Double(Prefs.lockMinutes * 60) { ScreenLock.lockNow() }
             self?.markSeen()   // you've looked, so a finished session can stop asking
         }
+        watchSleepAndLock()
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -229,7 +245,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         let dnc = DistributedNotificationCenter.default()
-        dnc.addObserver(forName: .init("dev.agentring.show"), object: nil, queue: .main) { [weak self] _ in self?.showRing() }
+        dnc.addObserver(forName: .init("dev.agentring.show"), object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.canShow else { return }
+            self.showRing()
+        }
         dnc.addObserver(forName: .init("dev.agentring.hide"), object: nil, queue: .main) { [weak self] _ in self?.overlay.hide() }
         tick()
     }
@@ -244,12 +263,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // With nothing going on it's a plain screensaver, and the display sleeps on its normal schedule.
         displayAwake.active = overlay.isVisible && s.agentsActive
 
-        // show automatically after the chosen idle time
-        guard Prefs.idleMinutes > 0, !overlay.isVisible else { return }
+        // show automatically after the chosen idle time, only while the Mac is awake and unlocked
+        guard Prefs.idleMinutes > 0, !overlay.isVisible, canShow else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let threshold = Double(Prefs.idleMinutes * 60)
         if idle < threshold { waitForActivity = false; return }
-        if !waitForActivity { showRing() }
+        if !waitForActivity && !somethingWantsTheScreen() { showRing() }
+    }
+
+    var canShow: Bool { !sleeping && !locked && !sessionInactive }
+
+    /// The ring is a screensaver for an awake, unlocked Mac. When the Mac sleeps, the lid closes,
+    /// the screen turns off or locks, it goes away and macOS takes over. After waking it waits
+    /// until you've used the Mac again before it can show itself.
+    func watchSleepAndLock() {
+        let ws = NSWorkspace.shared.notificationCenter
+        let off: (Notification) -> Void = { [weak self] n in
+            guard let self else { return }
+            switch n.name {
+            case NSWorkspace.sessionDidResignActiveNotification: self.sessionInactive = true
+            default: self.sleeping = true
+            }
+            self.waitForActivity = true
+            self.overlay.hide(byPerson: false)
+        }
+        let on: (Notification) -> Void = { [weak self] n in
+            guard let self else { return }
+            switch n.name {
+            case NSWorkspace.sessionDidBecomeActiveNotification: self.sessionInactive = false
+            default: self.sleeping = false
+            }
+            self.waitForActivity = true
+        }
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            ws.addObserver(forName: name, object: nil, queue: .main, using: off)
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
+            ws.addObserver(forName: name, object: nil, queue: .main, using: on)
+        }
+        // A display was plugged in or unplugged: the ring's windows no longer fit, so step aside.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.overlay.hide(byPerson: false)
+        }
+        let dnc = DistributedNotificationCenter.default()
+        dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.locked = true; self?.waitForActivity = true; self?.overlay.hide(byPerson: false)
+        }
+        dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            self?.locked = false; self?.waitForActivity = true
+        }
     }
 
     /// If an agent finished in the app you're using right now, you've already seen it: don't ask
@@ -389,7 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return i
     }
 
-    @objc func showNow() { showRing() }
+    @objc func showNow() { if canShow { showRing() } }
 
     /// Opening the menu or dismissing the ring counts as seeing it: Done and error turn gray.
     /// Questions and permission requests stay amber until they're answered.
