@@ -1,7 +1,7 @@
 import Foundation
 import RingCore
 
-let version = "0.2.1"
+let version = "0.2.2"
 let args = Array(CommandLine.arguments.dropFirst())
 
 func out(_ s: String) { print(s) }

@@ -324,12 +324,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: icon
 
+    private var iconAmber: Bool?
     func refreshIcon() {
         let attention = status.amber
+        // Only touch the button when something changed. Re-setting it every tick (and giving it a
+        // tooltip) made macOS leave a stuck "Agent Ring — …" tooltip floating over the desktop.
+        // The status is in the menu, and VoiceOver reads the accessibility label instead.
+        item.button?.setAccessibilityLabel("Agent Ring: \(status.title)")
+        guard attention != iconAmber else { return }
+        iconAmber = attention
         let img = ringIcon(size: 18, color: attention ? amberColor : .black, dim: false, centerDot: attention)
         img.isTemplate = !attention
         item.button?.image = img
-        item.button?.toolTip = "Agent Ring — \(status.title)"
+        item.button?.toolTip = nil
     }
 
     // MARK: menu
