@@ -12,8 +12,11 @@ import RingCore
 ///
 /// When an agent is done and you haven't seen it yet, a small inner ring (a defined edge with a
 /// faint fill) takes over from the word "Done" a few seconds after it appears, like the dot in
-/// the menu-bar icon, so you can tell from across the room. It doesn't spin: it breathes
-/// slowly, and each of its particles twinkles and wanders a couple of points around its own spot.
+/// the menu-bar icon, so you can tell from across the room. It doesn't just appear: about half its
+/// particles peel off the big ring one by one and spiral in to their spots while the rest fade in
+/// where they sit. (The flyers are the inner ring's own particles, so the big ring never thins.)
+/// Once formed it doesn't spin: it breathes slowly, and each of its particles twinkles and wanders
+/// a couple of points around its own spot.
 final class RingView: NSView, MTKViewDelegate {
     static let gray  = SIMD3<Float>(200, 200, 196) / 255
     static let amber = SIMD3<Float>(255, 165, 60) / 255
@@ -26,6 +29,8 @@ final class RingView: NSView, MTKViewDelegate {
     private var dot: Float = 0
     private var dotTarget: Float = 0
     private var dotComing = false     // "Done" is on screen, the inner ring follows
+    private var formAt: Float = -1e9  // when the inner ring started forming
+    private static let formTime: Float = 6
     private var mtk: MTKView?
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
@@ -68,7 +73,7 @@ final class RingView: NSView, MTKViewDelegate {
 
     private struct Particle { var a0, r, w, ph, b, s, tf, k: Float }
     private struct Uniforms {
-        var now, spin, energy, ring, cx, cy, w, h, scale, cr, cg, cb, dot: Float
+        var now, spin, energy, ring, cx, cy, w, h, scale, cr, cg, cb, dot, form: Float
     }
     /// Center dot radius, as a share of the ring radius.
     private static let dotSize: Float = 0.30
@@ -77,7 +82,7 @@ final class RingView: NSView, MTKViewDelegate {
     #include <metal_stdlib>
     using namespace metal;
     struct Particle { float a0, r, w, ph, b, s, tf, k; };
-    struct Uniforms { float now, spin, energy, ring, cx, cy, w, h, scale, cr, cg, cb, dot; };
+    struct Uniforms { float now, spin, energy, ring, cx, cy, w, h, scale, cr, cg, cb, dot, form; };
     struct Out { float4 pos [[position]]; float size [[point_size]]; float alpha; };
 
     vertex Out ringVertex(uint id [[vertex_id]], const device Particle* P [[buffer(0)]],
@@ -87,15 +92,27 @@ final class RingView: NSView, MTKViewDelegate {
         Out o;
         if (id >= RING_N) {
             // center dot: no spin; each particle twinkles and wanders a little around its own spot
-            float rr = u.ring * DOT_SIZE * p.r;
-            float x = u.cx + cos(p.a0) * rr + sin(t * 0.3 * p.tf + p.ph) * 2.0;
-            float y = u.cy + sin(p.a0) * rr + cos(t * 0.27 * p.tf + p.ph * 1.3) * 2.0;
             float tw = 0.5 + 0.5 * sin(t * p.tf + p.ph * 5);
             tw *= tw; tw *= tw;
             // the whole dot breathes slowly (40% to 100% and back, every 4.5 s, like the pill),
             // so no pixel stays lit at one brightness
             float breath = 0.4 + 0.6 * (0.5 - 0.5 * cos(t * 1.3963));
-            o.alpha = min(1.0, p.b * (0.35 + tw * 0.65)) * u.dot * breath * (p.k > 0.5 ? 0.4 : 1.0);   // fill is fainter
+            float alpha = min(1.0, p.b * (0.35 + tw * 0.65)) * u.dot * breath * (p.k > 0.5 ? 0.4 : 1.0);   // fill is fainter
+            float ang = p.a0, rr = u.ring * DOT_SIZE * p.r;
+            if (fract(p.ph * 7.31) < 0.5) {
+                // a flyer: leaves the big ring at its own moment and spirals in, landing a little ahead
+                float lp = saturate((u.form - fract(p.ph * 13.7 + p.tf * 3.1) * 0.6) / 0.4);
+                float e = lp * lp * (3 - 2 * lp);
+                ang = p.a0 - 1.2 * (1 - e);
+                rr = mix(u.ring * (0.97 + 0.06 * fract(p.ph * 3.3)), rr, e);
+                float flying = min(1.0, p.b * (0.45 + tw * 0.55)) * u.dot;   // as bright as a ring particle
+                alpha = min(1.0, lp / 0.08) * mix(flying, alpha, e);
+            } else {
+                alpha *= smoothstep(0.3, 1.0, u.form);                          // a fader
+            }
+            float x = u.cx + cos(ang) * rr + sin(t * 0.3 * p.tf + p.ph) * 2.0;
+            float y = u.cy + sin(ang) * rr + cos(t * 0.27 * p.tf + p.ph * 1.3) * 2.0;
+            o.alpha = alpha;
             o.size = p.s * u.scale;
             o.pos = float4((x + p.s * 0.5) / u.w * 2 - 1, 1 - (y + p.s * 0.5) / u.h * 2, 0, 1);
             return o;
@@ -168,8 +185,9 @@ final class RingView: NSView, MTKViewDelegate {
         let t = CACurrentMediaTime()
         let dt = Float(min(0.1, t - last)); last = t; now += dt
         for k in 0..<3 { col[k] += (colTarget[k] - col[k]) * min(1, dt * 1.2) }
-        dot += (dotTarget - dot) * min(1, dt * 1.2)
+        dot += (dotTarget - dot) * min(1, dt * 1.2)      // only ever eases out; showing is the forming
         if abs(dotTarget - dot) < 0.002 { dot = dotTarget }
+        let form = min(1, max(0, (now - formAt) / Self.formTime))
         // pulse envelope: eases in over 1.5 s, then fades out slowly; no instant jumps
         let pt = now - pulseAt, up: Float = 1.5
         energy = pt < 0 ? 0 : pt < up ? (pt / up) * (pt / up) * (3 - 2 * pt / up) : exp(-(pt - up) * 0.5)
@@ -190,7 +208,7 @@ final class RingView: NSView, MTKViewDelegate {
               let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
         var u = Uniforms(now: now, spin: spinBoost, energy: energy, ring: min(W, H) * 0.36, cx: cx, cy: cy,
                          w: W, h: H, scale: Float(window?.backingScaleFactor ?? 2),
-                         cr: col.x, cg: col.y, cb: col.z, dot: dot)
+                         cr: col.x, cg: col.y, cb: col.z, dot: dot, form: form)
         enc.setRenderPipelineState(pipeline)
         enc.setVertexBuffer(particles, offset: 0, index: 0)
         enc.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
@@ -300,7 +318,8 @@ final class RingView: NSView, MTKViewDelegate {
                 self.fadeMessage(to: 0, duration: 1.6)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
                     guard let self, token == self.swapToken else { return }
-                    self.dotTarget = 1; self.dotComing = false
+                    if self.dotTarget == 0 { self.formAt = self.now }
+                    self.dotTarget = 1; self.dot = 1; self.dotComing = false
                 }
             }
         }
