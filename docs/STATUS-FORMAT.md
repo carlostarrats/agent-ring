@@ -57,10 +57,14 @@ Write the file atomically: write to a temporary file in the same folder, then re
 - With more than one active session (working or needing the person), the detail ends in "· N active". Open sessions that are idle aren't counted, and if none are active the menu says "No agents working".
 - A busy session (`working`, `step`, `thinking`, `compacting`) that hasn't updated in 30 minutes is treated as crashed and ignored. Any session older than 12 hours is ignored.
 - While any session is busy, Agent Ring can stop the Mac from going to sleep while idle. This is the "Keep Mac Awake While Agents Work" setting.
+- While the ring shows, the display stays on if a session is busy, or if a `question`, `permission` or `attention` was updated in the last 20 minutes. After that the display can sleep; the ring stays amber.
+- With "Sleep When Agents Finish" on, the Mac sleeps once no session has been busy for 20 minutes and nobody has used the Mac for 20 minutes. Sessions waiting on a question count as finished. A busy session that stopped updating 30 minutes ago counts as crashed, so it can't keep the Mac up all night.
 
 Set the `AGENT_RING_HOME` environment variable to use a folder other than `~/.agent-ring`.
 
 ## Knowing when the ring is on screen
 
 When the ring appears or closes, Agent Ring posts a macOS distributed notification: `dev.agentring.didShow` or `dev.agentring.didHide`. Another app or script can listen for them, for example to pause something while you're away. To show or hide the ring yourself, use `ring show` and `ring hide`.
+
+To turn on "Sleep When Agents Finish" from a script or an agent, run `ring sleep-when-done` (or post `dev.agentring.sleepWhenDone.on`); `ring sleep-when-done off` (or `dev.agentring.sleepWhenDone.off`) cancels it. It turns itself off when the Mac wakes.
 

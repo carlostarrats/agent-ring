@@ -27,7 +27,7 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill and the
 
 ## Features
 
-- **Menu-bar app.** A small ring of dots sits next to the clock and turns amber when an agent needs you. From there you can show the ring now, choose when it shows by itself, and connect your AI tools.
+- **Menu-bar app.** A small ring of dots sits next to the clock and turns amber when an agent needs you. From there you can show the ring now, have the Mac sleep once agents finish, choose when the ring shows by itself, and connect your AI tools.
 - **Shows itself when you're idle, like a screensaver.** Pick a delay from 1 to 30 minutes, or never. Move the mouse or press a key to dismiss it.
 - **Stays out of the way.** It never shows while your Mac is asleep, locked, or has its screen off, or while a video, video call or presentation is on screen. After you wake or unlock your Mac, it waits until you've used it and then left it for the full delay.
 - **Works with the big AI coding tools:** Claude Code, OpenAI Codex, GitHub Copilot CLI, Google Antigravity (and the older Gemini CLI), and Cursor.
