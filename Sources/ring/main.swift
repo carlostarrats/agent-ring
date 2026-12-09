@@ -1,7 +1,7 @@
 import Foundation
 import RingCore
 
-let version = "0.2.3"
+let version = "0.3.0"
 let args = Array(CommandLine.arguments.dropFirst())
 
 func out(_ s: String) { print(s) }
@@ -25,6 +25,8 @@ Usage:
                                Remove a status (default session: "manual").
   ring now                     Print what the ring is showing.
   ring show | ring hide        Show or hide the ring right away.
+  ring sleep-when-done [off]   Put the Mac to sleep once no agent has worked for 20 minutes
+                               and nobody has touched it. One-shot: off again when the Mac wakes.
 
   ring hook <tool>             Used by AI tools' hooks (reads the event from stdin or arguments).
 
@@ -112,6 +114,11 @@ case "now":
     out("\(c.amber ? "●" : "○") \(c.title)\(c.detail.isEmpty ? "" : " — \(c.detail)")  [\(c.state.rawValue), \(c.sessionCount) session(s)]")
 
 case "show": postToApp("show")
+case "sleep-when-done":
+    let off = rest.first.map { ["off", "no", "cancel", "stop"].contains($0.lowercased()) } ?? false
+    postToApp(off ? "sleepWhenDone.off" : "sleepWhenDone.on")
+    out(off ? "Sleep When Agents Finish is off."
+            : "Your Mac will sleep once no agent has worked for 20 minutes and nobody has touched it.\nNeeds the Agent Ring app running. Turn it off with: ring sleep-when-done off")
 case "hide": postToApp("hide")
 
 case "run":

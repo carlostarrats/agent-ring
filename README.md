@@ -34,7 +34,8 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill and the
 - **Works with anything else too.** `ring run -- <any command>` shows Working while a command runs and Done when it exits. `ring status …` lets any script set the status.
 - **A plain screensaver when no agent is busy.** With nothing working and nothing waiting on you, the ring shows just the particles, no text, and your display sleeps on its normal schedule.
 - **Still locks your Mac.** If you've been away, dismissing the ring locks the Mac, so nobody can walk up and use it.
-- **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or waiting on you.
+- **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or has just asked you something. A question nobody answers lets the display sleep after 20 minutes.
+- **Sleeps your Mac when the night's work is done.** Turn on **Sleep When Agents Finish** before bed. Once no agent has worked for 20 minutes and nobody has touched the Mac, it goes to sleep, even if a leftover dev server or browser tab would keep it awake. Nothing is closed: every app and session is right where you left it in the morning.
 - **Doesn't nag.** If an agent finishes while you're in its app, nothing turns amber. If you're elsewhere it does, and switching back clears it.
 - **Several sessions at once:** whichever session needs you is shown first.
 - **Light on battery.** In the background it uses about a quarter of a percent of one CPU core. The ring is drawn with Metal: all 5,000 particles in one draw call on the graphics chip, 24 times a second. While it shows, the app uses about 2–3% of one core, and because it covers your desktop, your Mac as a whole does less work than usual.
@@ -81,11 +82,12 @@ While an agent is working, Agent Ring keeps the screen on anyway. When nothing i
 
 ## Use
 
-The menu is short: what your agents are doing right now, **Show Ring Now**, then two submenus.
+The menu is short: what your agents are doing right now, **Show Ring Now**, **Sleep When Agents Finish**, then two submenus.
 
 | Menu | What's in it |
 |---|---|
 | **Show Ring Now** | Shows the ring right away, for example when you walk away. Move the mouse or press a key to hide it. |
+| **Sleep When Agents Finish** | For tonight only. Once no agent has worked for 20 minutes and nobody has touched the Mac, it goes to sleep, the same as Apple menu → Sleep. An agent stuck on a question counts as finished, since nobody will answer it until morning. It turns itself off when the Mac wakes. |
 | **Settings → Show Ring When Mac Is Idle** | When you stop using your Mac for 1–30 minutes, the screen goes black and shows the ring. **Off** never shows it by itself. |
 | **Settings → Lock Mac When Ring Is Dismissed** | If the ring has been showing at least this long (5 minutes by default), moving the mouse locks your Mac, so whoever is there needs your password. The ring keeps showing status while you're away. **Never** turns this off. |
 | **Settings → Keep Mac Awake While Agents Work** | Stops your Mac from sleeping while an agent is working, so the work doesn't stop. Normal sleep returns when they finish. |
@@ -99,6 +101,7 @@ ring setup                 # connect AI tools (asks for each one it finds)
 ring setup claude codex    # or name them
 ring doctor                # what's connected, what's showing
 ring show                  # show the ring now
+ring sleep-when-done       # sleep the Mac once agents finish (tonight only); "off" cancels
 ring uninstall             # disconnect every tool
 ```
 

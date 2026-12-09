@@ -39,6 +39,23 @@ enum ScreenLock {
     }
 }
 
+/// Puts the whole Mac to sleep, the same as Apple menu → Sleep. This works even while other apps
+/// ask macOS to stay awake (a terminal printing output, a browser tab playing audio): those only
+/// stop the Mac from dozing off by itself. Sleep keeps every app, window and session as it was.
+enum MacSleep {
+    static func now() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        p.arguments = ["sleepnow"]
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        if (try? p.run()) != nil {
+            p.waitUntilExit()
+            if p.terminationStatus == 0 { return }
+        }
+        NSAppleScript(source: "tell application \"System Events\" to sleep")?.executeAndReturnError(nil)
+    }
+}
+
 let amberColor = NSColor(calibratedRed: 1.0, green: 0.65, blue: 0.24, alpha: 1)
 let repoURL = URL(string: "https://github.com/carlostarrats/agent-ring")!
 
@@ -213,6 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var waitForActivity = false
     /// Asleep, screen off, locked, or another user is logged in: never show the ring then.
     var sleeping = false, locked = false, sessionInactive = false
+    /// Sleep When Agents Finish. One-shot, so it isn't saved: it's for tonight only.
+    var sleepWhenDone = SleepWhenDone()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Prefs.register()
@@ -239,6 +258,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.showRing()
         }
         dnc.addObserver(forName: .init("dev.agentring.hide"), object: nil, queue: .main) { [weak self] _ in self?.overlay.hide() }
+        dnc.addObserver(forName: .init("dev.agentring.sleepWhenDone.on"), object: nil, queue: .main) { [weak self] _ in
+            self?.sleepWhenDone.set(true); self?.tick()
+        }
+        dnc.addObserver(forName: .init("dev.agentring.sleepWhenDone.off"), object: nil, queue: .main) { [weak self] _ in
+            self?.sleepWhenDone.set(false)
+        }
         tick()
     }
 
@@ -252,9 +277,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // With nothing going on it's a plain screensaver, and the display sleeps on its normal schedule.
         displayAwake.active = overlay.isVisible && s.agentsActive
 
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        if sleepWhenDone.check(now: Date().timeIntervalSince1970, anyBusy: s.anyBusy, userIdle: idle) {
+            overlay.hide(byPerson: false)
+            MacSleep.now()
+            return
+        }
+
         // show automatically after the chosen idle time, only while the Mac is awake and unlocked
         guard Prefs.idleMinutes > 0, !overlay.isVisible, canShow else { return }
-        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let threshold = Double(Prefs.idleMinutes * 60)
         if idle < threshold { waitForActivity = false; return }
         if !waitForActivity && !somethingWantsTheScreen() { showRing() }
@@ -280,6 +311,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             switch n.name {
             case NSWorkspace.sessionDidBecomeActiveNotification: self.sessionInactive = false
+            case NSWorkspace.didWakeNotification:
+                self.sleeping = false
+                self.sleepWhenDone.set(false)   // the night is over: Sleep When Agents Finish was one-shot
             default: self.sleeping = false
             }
             self.waitForActivity = true
@@ -362,6 +396,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let now = menu.addItem(withTitle: "Show Ring Now", action: #selector(showNow), keyEquivalent: "")
         now.target = self
         now.toolTip = "Show the ring right away, for example when you walk away. Move the mouse or press a key to hide it."
+        let mins = Int(SleepWhenDone.wait / 60)
+        let bed = toggle("Sleep When Agents Finish", sleepWhenDone.armed, #selector(toggleSleepWhenDone))
+        bed.toolTip = "For tonight: once no agent has worked for \(mins) minutes and nobody has touched the Mac, it goes to sleep. An agent waiting on a question counts as finished. Turns itself off when the Mac wakes."
+        menu.addItem(bed)
 
         // Settings: everything you set once and forget.
         let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
@@ -465,6 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension")!)
     }
     @objc func setLock(_ s: NSMenuItem) { Prefs.lockMinutes = s.tag }
+    @objc func toggleSleepWhenDone() { sleepWhenDone.set(!sleepWhenDone.armed); tick() }
     @objc func toggleAwake() { Prefs.keepAwake.toggle(); tick() }
     @objc func openRepo() { NSWorkspace.shared.open(repoURL) }
     @objc func openOtherToolsHelp() { NSWorkspace.shared.open(repoURL.appendingPathComponent("blob/main/docs/INTEGRATIONS.md")) }

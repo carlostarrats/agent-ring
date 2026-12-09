@@ -174,7 +174,9 @@ public struct CombinedStatus: Equatable {
     public var detail: String
     public var sessionCount: Int
     public var anyBusy: Bool
-    /// An agent is stuck until you answer (question, permission, attention).
+    /// An agent asked you something recently (question, permission, attention) and is stuck until
+    /// you answer. After `Combiner.waitingKeepsScreenOn` it stops counting, so a question asked at
+    /// 2am doesn't keep the screen on all night. The ring stays amber either way.
     public var anyWaiting: Bool = false
 
     /// Something worth putting text on screen for: an agent is working, or something needs you.
@@ -196,6 +198,8 @@ public enum Combiner {
     public static var staleBusy: Double = 30 * 60
     /// Forget anything older than this.
     public static var staleAny: Double = 12 * 60 * 60
+    /// How long a question or permission request keeps the display on before it can sleep.
+    public static var waitingKeepsScreenOn: Double = 20 * 60
 
     public static func current(now: Double = Date().timeIntervalSince1970, seen: Seen.Marks = Seen.load()) -> CombinedStatus {
         var live = SessionStore.all().filter { s in
@@ -228,7 +232,35 @@ public enum Combiner {
         if active.count > 1 { detail = [detail, "\(active.count) active"].filter { !$0.isEmpty }.joined(separator: " · ") }
         return CombinedStatus(state: top.ringState, amber: topAmber, title: top.title, detail: detail,
                               sessionCount: live.count, anyBusy: live.contains { $0.ringState.isBusy },
-                              anyWaiting: live.contains { $0.ringState.isAmber && !$0.ringState.isFinished })
+                              anyWaiting: live.contains {
+                                  $0.ringState.isAmber && !$0.ringState.isFinished && now - $0.updated < waitingKeepsScreenOn
+                              })
+    }
+}
+
+/// "Sleep When Agents Finish": you turn it on before you walk away (say, at bedtime). Once no agent
+/// has been working for `wait` and nobody has touched the Mac for as long, it's time to sleep.
+/// An agent stuck on a question counts as finished: nobody will answer it until morning.
+/// Waiting the full `wait` covers agents that stop, then wake again for a background task.
+/// It's one-shot: it turns itself off when it fires (and the app turns it off when the Mac wakes).
+public struct SleepWhenDone {
+    public static var wait: Double = 20 * 60
+    public private(set) var armed = false
+    /// When agents were last seen working (or when it was turned on, if nothing was).
+    public private(set) var quietSince: Double?
+    public init() {}
+
+    public mutating func set(_ on: Bool) { armed = on; quietSince = nil }
+
+    /// Call regularly. True means "put the Mac to sleep now"; it has turned itself off.
+    public mutating func check(now: Double, anyBusy: Bool, userIdle: Double) -> Bool {
+        guard armed else { return false }
+        if anyBusy { quietSince = nil; return false }
+        let since = quietSince ?? now
+        quietSince = since
+        guard now - since >= Self.wait, userIdle >= Self.wait else { return false }
+        set(false)
+        return true
     }
 }
 
