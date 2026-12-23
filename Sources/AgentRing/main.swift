@@ -244,6 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lidProblem: String?
     /// Stops macOS from napping this app, so the 2-second checks keep running while the lid is closed.
     var lidActivity: NSObjectProtocol?
+    var lastLidClosed = false
     /// The lid is closed with no other display: nobody can see the screen.
     var lidAway = false
     var signalSources: [DispatchSourceSignal] = []
@@ -302,10 +303,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if LidSwitch.held { return }
             if LidSwitch.owned { LidSwitch.forget() }   // someone turned ours off by hand: take it again
             if LidSwitch.isOn { return }   // you set it yourself: leave it, it already keeps the Mac awake
-            if !LidSwitch.takeOn() {
+            if LidSwitch.takeOn() { lidLog("kept awake: an agent is working") } else {
                 Prefs.lidMode = false
                 lidProblem = "Lid-closed mode turned off: Agent Ring lost permission. Turn it on again to fix."
             }
+        } else if LidSwitch.owned && LidSwitch.isOn && LidSwitch.release() {
+            lidLog("normal sleep allowed again")
         } else if LidSwitch.owned && !LidSwitch.isOn {
             LidSwitch.forget()   // already off
         } else if !LidSwitch.release() && lidProblem == nil {
@@ -337,6 +340,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let hasLid = Lid.hasLid
         let closed = hasLid && Lid.isClosed
         let external = closed && externalDisplayInUse()
+        if Prefs.lidMode && closed != lastLidClosed {
+            lidLog(closed ? "lid closed; agent working: \(s.anyBusy); displays: \(activeDisplayNames())" : "lid opened")
+        }
+        lastLidClosed = closed
         lidAway = closed && !external
         if lidAway { overlay.hide(byPerson: false) }   // nobody can see it; the built-in screen is off
         let lid = lidMode.check(now: Date().timeIntervalSince1970, enabled: hasLid && Prefs.lidMode,
@@ -348,8 +355,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                                     reason: "Agent Ring: watching the lid, heat and battery")
             }
         } else if let a = lidActivity { ProcessInfo.processInfo.endActivity(a); lidActivity = nil }
-        if lid.lock { ScreenLock.lockNow() }
+        if lid.lock {
+            lidLog("locking (system lock available: \(ScreenLock.available))")
+            ScreenLock.lockNow()
+        }
         if let reason = lid.sleep {
+            lidLog("sleeping: \(reason.rawValue)")
             lastLidStop = (reason, Date())
             pendingLidSleep = true
             sleepMac()
@@ -427,6 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            if Prefs.lidMode { lidLog("screen locked") }
             self?.locked = true; self?.waitForActivity = true; self?.overlay.hide(byPerson: false)
         }
         dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in

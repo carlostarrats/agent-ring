@@ -126,6 +126,7 @@ Closing a MacBook's lid normally puts it to sleep, and that stops any agent runn
 
 **Good to know:**
 - While an agent works, Apple menu → Sleep won't sleep the Mac. Turn the mode off first, or let the agent finish.
+- **Wondering why your Mac slept, or didn't?** `~/.agent-ring/lid.log` lists each lid close and open, lock, sleep and its reason.
 - An agent that stays silent for 30 minutes (say, one very long test run) counts as stopped, so a closed Mac sleeps then. The same rule means a crashed agent can't keep it awake for long.
 - The setting survives crashes and restarts. Agent Ring turns it off whenever it starts or quits, and a tiny watchdog turns it off (and sleeps a closed Mac) if the app is force-quit, crashes or stops responding for 30 seconds. It only ever turns off a setting it turned on itself. If your Mac ever stops sleeping when you close the lid, run `sudo pmset -a disablesleep 0`.
 

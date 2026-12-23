@@ -18,6 +18,34 @@ enum Lid {
     static var isClosed: Bool { flag("AppleClamshellState") ?? false }
 }
 
+/// A short diary of lid-closed mode (~/.agent-ring/lid.log): lid closed or opened, locked, slept and
+/// why, switch on or off. Answers "why did my Mac sleep?" (or not). Kept small.
+func lidLog(_ text: String) {
+    let url = RingPaths.root.appendingPathComponent("lid.log")
+    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    let line = Data("\(f.string(from: Date())) \(text)\n".utf8)
+    if let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 200_000 {
+        try? FileManager.default.removeItem(at: url)
+    }
+    if let h = try? FileHandle(forWritingTo: url) {
+        h.seekToEndOfFile(); h.write(line); try? h.close()
+    } else {
+        try? line.write(to: url)
+    }
+}
+
+/// The displays that are on, as plain names for the diary ("built-in", "external 1234").
+func activeDisplayNames() -> String {
+    var count: UInt32 = 0
+    guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return "none" }
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return "?" }
+    return ids.prefix(Int(count)).map { id in
+        CGDisplayIsBuiltin(id) != 0 ? "built-in" :
+            "external \(CGDisplayVendorNumber(id))/\(CGDisplayModelNumber(id))\(CGDisplayMirrorsDisplay(id) != kCGNullDirectDisplay ? " (mirror)" : "")"
+    }.joined(separator: ", ")
+}
+
 /// True when a display other than the built-in one is on: a closed lid then means you're working docked.
 func externalDisplayInUse() -> Bool {
     var count: UInt32 = 0
