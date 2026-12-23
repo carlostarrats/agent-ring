@@ -15,6 +15,8 @@ enum Prefs {
     static var keepAwake: Bool { get { d.bool(forKey: "keepAwake") } set { d.set(newValue, forKey: "keepAwake") } }
     /// Lock the Mac when the ring is dismissed after showing this long. -1 = never lock.
     static var lockMinutes: Int { get { d.integer(forKey: "lockMinutes") } set { d.set(newValue, forKey: "lockMinutes") } }
+    /// Keep Working With Lid Closed.
+    static var lidMode: Bool { get { d.bool(forKey: "lidMode") } set { d.set(newValue, forKey: "lidMode") } }
 }
 
 /// Locks the screen, the same as Control-Command-Q. Uses the system's login framework,
@@ -232,9 +234,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var sleeping = false, locked = false, sessionInactive = false
     /// Sleep When Agents Finish. One-shot, so it isn't saved: it's for tonight only.
     var sleepWhenDone = SleepWhenDone()
+    /// Keep Working With Lid Closed: the decisions, and why the Mac last slept because of it.
+    var lidMode = LidMode()
+    var lastLidStop: (reason: LidMode.Stop, at: Date)?
+    /// A lid-closed stop asked for sleep and the Mac hasn't slept yet: keep asking.
+    var pendingLidSleep = false
+    var lastSleepTry = Date.distantPast
+    /// Something about the switch went wrong that you should know about (shown in the menu).
+    var lidProblem: String?
+    /// Stops macOS from napping this app, so the 2-second checks keep running while the lid is closed.
+    var lidActivity: NSObjectProtocol?
+    /// The lid is closed with no other display: nobody can see the screen.
+    var lidAway = false
+    var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ n: Notification) {
         Prefs.register()
+        // A crash or force-quit could have left the Mac unable to sleep with the lid closed. Undo that.
+        if LidSwitch.owned { setLidSwitch(false) }
+        // Quitting from Terminal (kill, pkill) skips the normal quit path: turn the switch off first.
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            src.setEventHandler { [weak self] in self?.setLidSwitch(false); exit(0) }
+            src.resume()
+            signalSources.append(src)
+        }
         overlay.onHide = { [weak self] shown, byPerson in
             self?.displayAwake.active = false
             self?.waitForActivity = true
@@ -267,20 +292,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tick()
     }
 
+    func applicationWillTerminate(_ n: Notification) { setLidSwitch(false) }
+
+    /// Turns macOS's "don't sleep" switch on or off. Only ever turns off a switch Agent Ring turned on.
+    func setLidSwitch(_ on: Bool) {
+        if on {
+            guard !LidSwitch.owned else { return }
+            if LidSwitch.isOn { return }   // you set it yourself: leave it, it already keeps the Mac awake
+            if !LidSwitch.takeOn() {
+                Prefs.lidMode = false
+                lidProblem = "Lid-closed mode turned off: Agent Ring lost permission. Turn it on again to fix."
+            }
+        } else if !LidSwitch.release() && lidProblem == nil {
+            // Can't turn it off (the permission was removed while it was on). Say so once, plainly.
+            try? FileManager.default.removeItem(at: LidSwitch.marker)   // stop retrying every 2 seconds
+            lidProblem = "Your Mac may not sleep when you close the lid. To fix it, run: sudo pmset -a disablesleep 0"
+            alert("Your Mac may not sleep with the lid closed", "Agent Ring couldn't turn off the setting that keeps your Mac awake with the lid closed. In Terminal, run:\n\nsudo pmset -a disablesleep 0")
+        }
+    }
+
+    /// Puts the Mac to sleep. The "don't sleep" switch blocks even Apple menu → Sleep, so it goes off first.
+    func sleepMac() {
+        setLidSwitch(false)
+        overlay.hide(byPerson: false)
+        lastSleepTry = Date()
+        MacSleep.now()
+    }
+
     func tick() {
         clearFinishedInFrontApp()
         let s = Combiner.current()
         if s != status { status = s; refreshIcon() }
         overlay.update(s)
         systemAwake.active = Prefs.keepAwake && s.anyBusy
+
+        let hasLid = Lid.hasLid
+        let closed = hasLid && Lid.isClosed
+        let external = closed && externalDisplayInUse()
+        lidAway = closed && !external
+        if lidAway { overlay.hide(byPerson: false) }   // nobody can see it; the built-in screen is off
+        let lid = lidMode.check(now: Date().timeIntervalSince1970, enabled: hasLid && Prefs.lidMode,
+                                lidClosed: closed, externalDisplay: external, anyBusy: s.anyBusy,
+                                hot: macIsHot, batteryLow: batteryBelow(LidMode.lowBattery))
+        if Prefs.lidMode && hasLid {
+            if lidActivity == nil {
+                lidActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                                    reason: "Agent Ring: watching the lid, heat and battery")
+            }
+        } else if let a = lidActivity { ProcessInfo.processInfo.endActivity(a); lidActivity = nil }
+        if lid.lock { ScreenLock.lockNow() }
+        if let reason = lid.sleep {
+            lastLidStop = (reason, Date())
+            pendingLidSleep = true
+            sleepMac()
+            return
+        }
+        // The Mac should be asleep by now. If it isn't (the sleep request failed), try again.
+        if pendingLidSleep {
+            if !lidAway { pendingLidSleep = false }
+            else if Date().timeIntervalSince(lastSleepTry) > 10 { sleepMac(); return }
+        }
+        if lid.switchOn != LidSwitch.owned { setLidSwitch(lid.switchOn) }
         // While the ring shows, keep the display on only if agents are working or waiting on you.
         // With nothing going on it's a plain screensaver, and the display sleeps on its normal schedule.
         displayAwake.active = overlay.isVisible && s.agentsActive
 
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         if sleepWhenDone.check(now: Date().timeIntervalSince1970, anyBusy: s.anyBusy, userIdle: idle) {
-            overlay.hide(byPerson: false)
-            MacSleep.now()
+            sleepMac()
             return
         }
 
@@ -291,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !waitForActivity && !somethingWantsTheScreen() { showRing() }
     }
 
-    var canShow: Bool { !sleeping && !locked && !sessionInactive }
+    var canShow: Bool { !sleeping && !locked && !sessionInactive && !lidAway }
 
     /// The ring is a screensaver for an awake, unlocked Mac. When the Mac sleeps, the lid closes,
     /// the screen turns off or locks, it goes away and macOS takes over. After waking it waits
@@ -302,6 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             switch n.name {
             case NSWorkspace.sessionDidResignActiveNotification: self.sessionInactive = true
+            case NSWorkspace.willSleepNotification: self.sleeping = true; self.pendingLidSleep = false
             default: self.sleeping = true
             }
             self.waitForActivity = true
@@ -400,6 +480,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let bed = toggle("Sleep When Agents Finish", sleepWhenDone.armed, #selector(toggleSleepWhenDone))
         bed.toolTip = "For tonight: once no agent has worked for \(mins) minutes and nobody has touched the Mac, it goes to sleep. An agent waiting on a question counts as finished. Turns itself off when the Mac wakes."
         menu.addItem(bed)
+        if Lid.hasLid {
+            let lid = toggle("Keep Working With Lid Closed", Prefs.lidMode, #selector(toggleLidMode))
+            lid.toolTip = "Close the lid and agents keep working. The Mac locks when you close it and sleeps once no agent is working, if it gets too hot, or if the battery drops below \(LidMode.lowBattery)%. While an agent works, Apple menu → Sleep won't sleep the Mac."
+            menu.addItem(lid)
+            if let stop = lastLidStop, Date().timeIntervalSince(stop.at) < 12 * 3600 {
+                let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none
+                menu.addItem(label("Slept at \(f.string(from: stop.at)): \(stop.reason.rawValue)"))
+            }
+            if let p = lidProblem { menu.addItem(label("⚠︎ \(p)")) }
+        }
 
         // Settings: everything you set once and forget.
         let settings = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
@@ -505,6 +595,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func setLock(_ s: NSMenuItem) { Prefs.lockMinutes = s.tag }
     @objc func toggleSleepWhenDone() { sleepWhenDone.set(!sleepWhenDone.armed); tick() }
     @objc func toggleAwake() { Prefs.keepAwake.toggle(); tick() }
+    @objc func toggleLidMode() {
+        if Prefs.lidMode { Prefs.lidMode = false; tick(); return }
+        lidProblem = nil
+        if !LidSwitch.permitted {   // no permission yet (or it was removed): ask once
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert()
+            a.messageText = "Keep working with the lid closed?"
+            a.informativeText = "Closing the lid normally puts your Mac to sleep, which stops agents running on it. With this on, Agent Ring keeps the Mac awake while an agent works, even with the lid closed.\n\nWhen you close the lid the Mac locks, so opening it asks for your password. It sleeps as soon as no agent is working, if it gets too hot, or if the battery drops below \(LidMode.lowBattery)%.\n\nmacOS will ask for your password once, so Agent Ring can turn this on and off by itself. That permission covers only this one setting."
+            a.addButton(withTitle: "Continue")
+            a.addButton(withTitle: "Cancel")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            guard LidSwitch.installRule() else {
+                alert("Lid-closed mode is off", "Agent Ring didn't get permission, so closing the lid still puts your Mac to sleep.")
+                return
+            }
+        }
+        Prefs.lidMode = true
+        tick()
+    }
     @objc func openRepo() { NSWorkspace.shared.open(repoURL) }
     @objc func openOtherToolsHelp() { NSWorkspace.shared.open(repoURL.appendingPathComponent("blob/main/docs/INTEGRATIONS.md")) }
 

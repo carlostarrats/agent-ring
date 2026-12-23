@@ -35,6 +35,7 @@ Nothing on screen stays still: the particles orbit and twinkle, the pill and the
 - **A plain screensaver when no agent is busy.** With nothing working and nothing waiting on you, the ring shows just the particles, no text, and your display sleeps on its normal schedule.
 - **Still locks your Mac.** If you've been away, dismissing the ring locks the Mac, so nobody can walk up and use it.
 - **Keeps your Mac awake only while agents work,** and keeps the display on while an agent is working or has just asked you something. A question nobody answers lets the display sleep after 20 minutes.
+- **Keeps working with the lid closed.** Turn on **Keep Working With Lid Closed**, close your MacBook and walk away: agents keep running while the screen is off, so nothing burns in. Closing the lid locks the Mac, so opening it asks for your password. It sleeps as soon as no agent is working, if it gets too hot, or if the battery drops below 15%.
 - **Sleeps your Mac when the night's work is done.** Turn on **Sleep When Agents Finish** before bed. Once no agent has worked for 20 minutes and nobody has touched the Mac, it goes to sleep, even if a leftover dev server or browser tab would keep it awake. Nothing is closed: every app and session is right where you left it in the morning.
 - **Doesn't nag.** If an agent finishes while you're in its app, nothing turns amber. If you're elsewhere it does, and switching back clears it.
 - **Several sessions at once:** whichever session needs you is shown first.
@@ -82,12 +83,13 @@ While an agent is working, Agent Ring keeps the screen on anyway. When nothing i
 
 ## Use
 
-The menu is short: what your agents are doing right now, **Show Ring Now**, **Sleep When Agents Finish**, then two submenus.
+The menu is short: what your agents are doing right now, **Show Ring Now**, **Sleep When Agents Finish**, **Keep Working With Lid Closed** (MacBooks only), then two submenus.
 
 | Menu | What's in it |
 |---|---|
 | **Show Ring Now** | Shows the ring right away, for example when you walk away. Move the mouse or press a key to hide it. |
 | **Sleep When Agents Finish** | For tonight only. Once no agent has worked for 20 minutes and nobody has touched the Mac, it goes to sleep, the same as Apple menu → Sleep. An agent stuck on a question counts as finished, since nobody will answer it until morning. It turns itself off when the Mac wakes. |
+| **Keep Working With Lid Closed** | Close the lid and agents keep working. See [Lid-closed mode](#lid-closed-mode) below. |
 | **Settings → Show Ring When Mac Is Idle** | When you stop using your Mac for 1–30 minutes, the screen goes black and shows the ring. **Off** never shows it by itself. |
 | **Settings → Lock Mac When Ring Is Dismissed** | If the ring has been showing at least this long (5 minutes by default), moving the mouse locks your Mac, so whoever is there needs your password. The ring keeps showing status while you're away. **Never** turns this off. |
 | **Settings → Keep Mac Awake While Agents Work** | Stops your Mac from sleeping while an agent is working, so the work doesn't stop. Normal sleep returns when they finish. |
@@ -104,6 +106,28 @@ ring show                  # show the ring now
 ring sleep-when-done       # sleep the Mac once agents finish (tonight only); "off" cancels
 ring uninstall             # disconnect every tool
 ```
+
+## Lid-closed mode
+
+Closing a MacBook's lid normally puts it to sleep, and that stops any agent running on it. With **Keep Working With Lid Closed** on:
+
+- **While an agent works, closing the lid doesn't sleep the Mac.** The built-in screen turns off, so there's nothing to burn in, and the ring doesn't show.
+- **Closing the lid locks the Mac while an agent keeps it awake,** so opening it asks for your password. If nothing is working, the Mac just sleeps, and your usual password-after-sleep setting applies.
+- **With the lid closed, the Mac sleeps as soon as:**
+  - no agent has worked for a minute (finished, stopped with an error, or waiting on a question, because nobody is there to answer it),
+  - macOS reports the Mac is running hot (it's already slowing down to cool off), or
+  - it's on battery and below 15%.
+
+  Sleep pauses everything where it is. Nothing is closed, and agents pick up when you open the lid. Agents running in the cloud aren't affected. The menu then shows why it slept, for example "Slept at 2:14 AM: Mac was too hot".
+- **After it sleeps, it stays off until you open the lid,** so a brief wake-up in a bag can't start it again.
+- **With an external display plugged in,** a closed lid means you're working docked: no lock and no forced sleep.
+
+**The first time you turn it on,** macOS asks for your password. Keeping a Mac awake with the lid closed uses a system setting only an admin can change (`pmset disablesleep`). Agent Ring adds a one-line rule (`/etc/sudoers.d/agent-ring`) that lets it turn this one setting on and off, and nothing else.
+
+**Good to know:**
+- While an agent works, Apple menu → Sleep won't sleep the Mac. Turn the mode off first, or let the agent finish.
+- An agent that stays silent for 30 minutes (say, one very long test run) counts as stopped, so a closed Mac sleeps then. The same rule means a crashed agent can't keep it awake for long.
+- The setting survives crashes and restarts. Agent Ring turns it off whenever it starts or quits, and a tiny watchdog turns it off if the app is force-quit or crashes. It only ever turns off a setting it turned on itself. If your Mac ever stops sleeping when you close the lid, run `sudo pmset -a disablesleep 0`.
 
 ## Using another AI tool, or your own scripts
 
@@ -124,6 +148,8 @@ Or write the JSON file yourself. See [docs/STATUS-FORMAT.md](docs/STATUS-FORMAT.
 
 ```bash
 ring uninstall                       # removes Agent Ring's hooks from every tool (your own hooks are kept)
+# quit Agent Ring first, then, only if you used Keep Working With Lid Closed:
+sudo rm -f /etc/sudoers.d/agent-ring
 rm -rf "/Applications/Agent Ring.app" ~/.local/bin/ring ~/.agent-ring
 ```
 

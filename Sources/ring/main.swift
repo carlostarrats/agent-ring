@@ -1,7 +1,7 @@
 import Foundation
 import RingCore
 
-let version = "0.3.0"
+let version = "0.4.0"
 let args = Array(CommandLine.arguments.dropFirst())
 
 func out(_ s: String) { print(s) }
@@ -182,6 +182,21 @@ case "uninstall":
     let targets = rest.isEmpty ? Integrations.all : rest.compactMap { Integrations.find($0) }
     for i in targets {
         do { out("\(i.name): \(try i.uninstall())") } catch { err("✗ \(i.name): \(error)") }
+    }
+    // Keep Working With Lid Closed: make sure the Mac can sleep with the lid closed again,
+    // and say how to remove the permission (that needs your password, so it's left to you).
+    let lidRule = "/etc/sudoers.d/agent-ring"
+    // Only turns the setting off if Agent Ring turned it on (it leaves a marker file while it does).
+    let lidMarker = RingPaths.root.appendingPathComponent("lid-switch-on")
+    if rest.isEmpty && FileManager.default.fileExists(atPath: lidRule) {
+        if FileManager.default.fileExists(atPath: lidMarker.path) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+            p.arguments = ["-n", "/usr/bin/pmset", "-a", "disablesleep", "0"]
+            try? p.run(); p.waitUntilExit()
+            if p.terminationStatus == 0 { try? FileManager.default.removeItem(at: lidMarker) }
+        }
+        out("Lid-closed mode: to remove its permission, quit Agent Ring, then run:  sudo rm \(lidRule)")
     }
 
 case "doctor":

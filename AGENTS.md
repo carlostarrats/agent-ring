@@ -67,6 +67,7 @@ A ring of dots appears in the menu bar near the clock. Suggest that they:
 - in **Settings**, check **Lock Mac When Ring Is Dismissed** (by default the Mac locks if the ring showed 5+ minutes; **Never** turns it off)
 - try **Show Ring Now**, then move the mouse to dismiss it
 - before leaving agents running overnight, turn on **Sleep When Agents Finish** in the menu (or run `ring sleep-when-done`): the Mac sleeps once no agent has worked for 20 minutes
+- on a MacBook, to close the lid and walk away while agents work, turn on **Keep Working With Lid Closed** in the menu (it asks for their password once)
 
 **Then tell them to check two Mac settings** (they are easy to miss): keep the ring delay shorter than macOS's **Turn display off** time (System Settings → Lock Screen), or the screen turns off before the ring appears. Setting **Start Screen Saver when inactive** to **Never** stops Apple's screensaver from covering the ring. Don't change these settings yourself unless they ask.
 
@@ -84,4 +85,5 @@ If `ring` isn't found by name, `~/.local/bin` isn't on their PATH. Offer to add 
 
 - Only edit the settings of tools the person chose. Never delete their existing hooks or settings. `ring setup` and `ring uninstall` only touch Agent Ring's own entries.
 - Don't change system settings such as sleep or display timers without asking.
-- To undo everything: `~/.local/bin/ring uninstall`, then `rm -rf "/Applications/Agent Ring.app" ~/.local/bin/ring ~/.agent-ring`. Mention that `~/.agent-ring/backups` holds copies of the config files from before any change.
+- Don't turn on **Keep Working With Lid Closed** for them: it asks for their Mac password, so they turn it on from the menu themselves.
+- To undo everything: `~/.local/bin/ring uninstall`, then quit Agent Ring and run `sudo rm -f /etc/sudoers.d/agent-ring` (only if they used Keep Working With Lid Closed), then `rm -rf "/Applications/Agent Ring.app" ~/.local/bin/ring ~/.agent-ring`. Mention that `~/.agent-ring/backups` holds copies of the config files from before any change.

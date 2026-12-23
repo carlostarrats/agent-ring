@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 APP="dist/Agent Ring.app"
 
 echo "→ Building (release)…"
