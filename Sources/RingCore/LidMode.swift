@@ -39,6 +39,13 @@ public struct LidMode {
 
     public init() {}
 
+    /// The Mac is going to sleep anyway (macOS can force it, for example when the battery is nearly
+    /// empty). Stand down, and with the lid closed stay off until it opens.
+    public mutating func systemWillSleep(lidClosed: Bool) {
+        wasOn = false
+        if lidClosed { pausedUntilOpen = true }
+    }
+
     /// - Parameters:
     ///   - lidClosed: the built-in lid is shut.
     ///   - externalDisplay: another display is in use, so a closed lid means you're working docked.

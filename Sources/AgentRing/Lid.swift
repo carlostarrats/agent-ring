@@ -56,18 +56,24 @@ func batteryBelow(_ percent: Int) -> Bool {
 /// The switch survives crashes and restarts. Agent Ring only ever turns it off if it turned it on
 /// itself (recorded in `marker`, written before the switch goes on), so a setting you made yourself
 /// is left alone. It turns its own switch off at launch, at quit, before any sleep, and a small
-/// watchdog does it if the app dies.
+/// watchdog does it if the app dies or stops responding.
 enum LidSwitch {
     static let rulePath = "/etc/sudoers.d/agent-ring"
     static var ruleInstalled: Bool { FileManager.default.fileExists(atPath: rulePath) }
-    /// Present while Agent Ring holds the switch on.
+    /// Present while Agent Ring holds the switch on. Holds the app's process id, so a watchdog
+    /// from an earlier run never acts on a later run's switch. Touched every tick as a heartbeat.
     static let marker = RingPaths.root.appendingPathComponent("lid-switch-on")
     static var owned: Bool { FileManager.default.fileExists(atPath: marker.path) }
     /// The switch's real state, whoever set it.
     static var isOn: Bool { Lid.flag("SleepDisabled") ?? false }
+    /// Agent Ring turned the switch on and it's still on. (Someone could have turned it off by hand.)
+    static var held: Bool { owned && isOn }
 
     /// Can Agent Ring flip the switch without a password? Checked without changing anything you set.
+    /// The rule file must exist: a recently typed sudo password would otherwise pass this check for a
+    /// few minutes and fail later.
     static var permitted: Bool {
+        guard ruleInstalled else { return false }
         if !isOn { return set(false) }   // already off: setting it off again changes nothing
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
@@ -83,11 +89,21 @@ enum LidSwitch {
     static func takeOn() -> Bool {
         if isOn { return false }
         try? FileManager.default.createDirectory(at: RingPaths.root, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: marker.path, contents: nil)   // before, so a crash mid-way is still cleaned up
+        // Written before the switch goes on, so a crash mid-way is still cleaned up.
+        FileManager.default.createFile(atPath: marker.path, contents: Data(String(getpid()).utf8))
         if set(true) { startWatchdog(); return true }
         try? FileManager.default.removeItem(at: marker)
         return false
     }
+
+    /// "Still alive and checking": the watchdog turns the switch off if this stops for 30 seconds.
+    static func heartbeat() {
+        guard owned else { return }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: marker.path)
+    }
+
+    /// Forget a switch that someone else already turned off.
+    static func forget() { try? FileManager.default.removeItem(at: marker) }
 
     /// Turns Agent Ring's own switch off. True when it's off (or was never ours).
     @discardableResult
@@ -98,18 +114,28 @@ enum LidSwitch {
         return true
     }
 
-    /// If Agent Ring is force-quit or crashes, nobody would turn the switch off and a closed Mac would
-    /// stay awake with no heat or battery checks. This tiny background shell waits for the app to exit
-    /// and turns the switch off if it was still on. One per app run.
-    private static var watchdogStarted = false
+    /// If Agent Ring crashes, is force-quit or stops responding, nobody would turn the switch off and a
+    /// closed Mac would stay awake with no heat or battery checks. This tiny background shell watches
+    /// the app. If the app is gone, or its heartbeat is 30 seconds old, it turns the switch off and, if
+    /// the lid is closed, puts the Mac to sleep. It quits as soon as the switch is released or belongs
+    /// to a different run of the app. Started each time the switch goes on.
     private static func startWatchdog() {
-        guard !watchdogStarted else { return }
-        watchdogStarted = true
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", """
-            while /bin/kill -0 "$AR_PID" 2>/dev/null; do /bin/sleep 3; done
-            if [ -f "$AR_MARKER" ]; then /usr/bin/sudo -n /usr/bin/pmset -a disablesleep 0 && /bin/rm -f "$AR_MARKER"; fi
+            while :; do
+              /bin/sleep 5
+              [ "$(/bin/cat "$AR_MARKER" 2>/dev/null)" = "$AR_PID" ] || exit 0
+              if /bin/kill -0 "$AR_PID" 2>/dev/null; then
+                age=$(( $(/bin/date +%s) - $(/usr/bin/stat -f %m "$AR_MARKER" 2>/dev/null || echo 0) ))
+                [ "$age" -gt 30 ] || continue
+              fi
+              /usr/bin/sudo -n /usr/bin/pmset -a disablesleep 0 && /bin/rm -f "$AR_MARKER"
+              if /usr/sbin/ioreg -r -k AppleClamshellState -d 1 | /usr/bin/grep -q '"AppleClamshellState" = Yes'; then
+                /usr/bin/pmset sleepnow
+              fi
+              exit 0
+            done
             """]
         p.environment = ["AR_PID": String(getpid()), "AR_MARKER": marker.path]
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice

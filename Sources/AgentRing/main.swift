@@ -256,7 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for sig in [SIGTERM, SIGINT, SIGHUP] {
             signal(sig, SIG_IGN)
             let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-            src.setEventHandler { [weak self] in self?.setLidSwitch(false); exit(0) }
+            src.setEventHandler { LidSwitch.release(); exit(0) }   // no alerts on the way out
             src.resume()
             signalSources.append(src)
         }
@@ -275,8 +275,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
 
         // A light check every 2 seconds. The tolerance lets macOS batch it with other work, which saves battery.
-        let timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tick() }
+        // Common modes: the checks keep running while a menu is open or an alert is up.
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.tick() }
         timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
         let dnc = DistributedNotificationCenter.default()
         dnc.addObserver(forName: .init("dev.agentring.show"), object: nil, queue: .main) { [weak self] _ in
             guard let self, self.canShow else { return }
@@ -292,22 +294,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tick()
     }
 
-    func applicationWillTerminate(_ n: Notification) { setLidSwitch(false) }
+    func applicationWillTerminate(_ n: Notification) { LidSwitch.release() }
 
     /// Turns macOS's "don't sleep" switch on or off. Only ever turns off a switch Agent Ring turned on.
     func setLidSwitch(_ on: Bool) {
         if on {
-            guard !LidSwitch.owned else { return }
+            if LidSwitch.held { return }
+            if LidSwitch.owned { LidSwitch.forget() }   // someone turned ours off by hand: take it again
             if LidSwitch.isOn { return }   // you set it yourself: leave it, it already keeps the Mac awake
             if !LidSwitch.takeOn() {
                 Prefs.lidMode = false
                 lidProblem = "Lid-closed mode turned off: Agent Ring lost permission. Turn it on again to fix."
             }
+        } else if LidSwitch.owned && !LidSwitch.isOn {
+            LidSwitch.forget()   // already off
         } else if !LidSwitch.release() && lidProblem == nil {
             // Can't turn it off (the permission was removed while it was on). Say so once, plainly.
-            try? FileManager.default.removeItem(at: LidSwitch.marker)   // stop retrying every 2 seconds
+            LidSwitch.forget()   // stop retrying every 2 seconds
             lidProblem = "Your Mac may not sleep when you close the lid. To fix it, run: sudo pmset -a disablesleep 0"
-            alert("Your Mac may not sleep with the lid closed", "Agent Ring couldn't turn off the setting that keeps your Mac awake with the lid closed. In Terminal, run:\n\nsudo pmset -a disablesleep 0")
+            // A pop-up behind a closed lid would only hold things up; the menu says it instead.
+            if !lidAway {
+                alert("Your Mac may not sleep with the lid closed", "Agent Ring couldn't turn off the setting that keeps your Mac awake with the lid closed. In Terminal, run:\n\nsudo pmset -a disablesleep 0")
+            }
         }
     }
 
@@ -352,7 +360,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !lidAway { pendingLidSleep = false }
             else if Date().timeIntervalSince(lastSleepTry) > 10 { sleepMac(); return }
         }
-        if lid.switchOn != LidSwitch.owned { setLidSwitch(lid.switchOn) }
+        if lid.switchOn != LidSwitch.held { setLidSwitch(lid.switchOn) }
+        LidSwitch.heartbeat()
         // While the ring shows, keep the display on only if agents are working or waiting on you.
         // With nothing going on it's a plain screensaver, and the display sleeps on its normal schedule.
         displayAwake.active = overlay.isVisible && s.agentsActive
@@ -381,7 +390,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             switch n.name {
             case NSWorkspace.sessionDidResignActiveNotification: self.sessionInactive = true
-            case NSWorkspace.willSleepNotification: self.sleeping = true; self.pendingLidSleep = false
+            case NSWorkspace.willSleepNotification:
+                self.sleeping = true; self.pendingLidSleep = false
+                // The Mac is sleeping anyway (macOS can force it): let go, so a brief wake later can't
+                // hold a closed Mac awake.
+                self.lidMode.systemWillSleep(lidClosed: Lid.isClosed && !externalDisplayInUse())
+                self.setLidSwitch(false)
             default: self.sleeping = true
             }
             self.waitForActivity = true
